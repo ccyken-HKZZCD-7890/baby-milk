@@ -1,0 +1,3086 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="BB食奶記錄">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="theme-color" id="themeColorMeta" content="#faf7f2">
+  <title>🍼 BB 食奶記錄表</title>
+  <style>
+    /* ==========================================================================
+       設計系統變數：日間柔和暖米色 vs 夜間半夜護眼暖暗色（100% 離線原生字體）
+       ========================================================================== */
+    :root {
+      --bg-page: #faf7f2;
+      --bg-card: #ffffff;
+      --bg-subtle: #f5f0e8;
+      --bg-input: #fcfaf7;
+      --bg-header: rgba(250, 247, 242, 0.92);
+
+      --text-main: #1f2937;
+      --text-sub: #57606f;
+      --text-muted: #8c95a3;
+
+      --border-light: #ebe3d7;
+      --border-mid: #dcd2c3;
+
+      /* 主暖奶黃／焦糖橙色調 */
+      --warm-50: #fffbeb;
+      --warm-100: #fef3c7;
+      --warm-200: #fde68a;
+      --warm-500: #f59e0b;
+      --warm-600: #d97706;
+      --warm-700: #b45309;
+
+      /* 柔藍輔助色調 */
+      --sky-50: #f0f9ff;
+      --sky-100: #e0f2fe;
+      --sky-200: #bae6fd;
+      --sky-600: #0284c7;
+      --sky-700: #0369a1;
+
+      /* 柔和粉／翠綠奶類標籤色 */
+      --mint-50: #ecfdf5;
+      --mint-200: #a7f3d0;
+      --mint-700: #047857;
+
+      --rose-50: #fff1f2;
+      --rose-200: #fecdd3;
+      --rose-700: #be123c;
+
+      --violet-50: #f5f3ff;
+      --violet-200: #ddd6fe;
+      --violet-700: #6d28d9;
+
+      --danger-50: #fef2f2;
+      --danger-200: #fecaca;
+      --danger-600: #dc2626;
+      --danger-700: #b91c1c;
+
+      --radius-sm: 10px;
+      --radius-md: 14px;
+      --radius-lg: 18px;
+      --radius-full: 9999px;
+
+      --shadow-xs: 0 1px 2px rgba(31, 41, 55, 0.04);
+      --shadow-sm: 0 3px 12px -3px rgba(92, 68, 35, 0.08), 0 1px 3px rgba(92, 68, 35, 0.04);
+      --shadow-md: 0 14px 32px -8px rgba(31, 41, 55, 0.16);
+
+      --font-sans: -apple-system, BlinkMacSystemFont, "PingFang HK", "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", "Segoe UI", sans-serif;
+      --font-num: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+
+    /* 夜間護眼模式（半夜餵奶唔刺眼） */
+    body.night-mode {
+      --bg-page: #11161f;
+      --bg-card: #19212e;
+      --bg-subtle: #212b3b;
+      --bg-input: #141b26;
+      --bg-header: rgba(17, 22, 31, 0.94);
+
+      --text-main: #f3ead8;
+      --text-sub: #b5becc;
+      --text-muted: #7c8799;
+
+      --border-light: #273244;
+      --border-mid: #35445c;
+
+      --warm-50: rgba(245, 158, 11, 0.14);
+      --warm-100: rgba(245, 158, 11, 0.22);
+      --warm-200: rgba(245, 158, 11, 0.36);
+      --warm-500: #f59e0b;
+      --warm-600: #fbbf24;
+      --warm-700: #fcd34d;
+
+      --sky-50: rgba(56, 189, 248, 0.12);
+      --sky-100: rgba(56, 189, 248, 0.2);
+      --sky-200: rgba(56, 189, 248, 0.34);
+      --sky-600: #38bdf8;
+      --sky-700: #7dd3fc;
+
+      --mint-50: rgba(16, 185, 129, 0.14);
+      --mint-200: rgba(16, 185, 129, 0.32);
+      --mint-700: #6ee7b7;
+
+      --rose-50: rgba(244, 63, 94, 0.14);
+      --rose-200: rgba(244, 63, 94, 0.32);
+      --rose-700: #fda4af;
+
+      --violet-50: rgba(139, 92, 246, 0.16);
+      --violet-200: rgba(139, 92, 246, 0.34);
+      --violet-700: #c4b5fd;
+
+      --danger-50: rgba(239, 68, 68, 0.16);
+      --danger-200: rgba(239, 68, 68, 0.34);
+      --danger-600: #f87171;
+      --danger-700: #fca5a5;
+
+      --shadow-sm: 0 4px 16px -4px rgba(0, 0, 0, 0.45);
+      --shadow-md: 0 18px 36px -8px rgba(0, 0, 0, 0.65);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html {
+      font-size: 16px;
+      -webkit-text-size-adjust: 100%;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      line-height: 1.48;
+      min-height: 100vh;
+      min-height: 100dvh;
+      padding-bottom: calc(36px + env(safe-area-inset-bottom));
+      overflow-x: hidden;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    .num {
+      font-family: var(--font-num);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ==========================================================================
+       頂部固定導覽列
+       ========================================================================== */
+    .top-nav {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: var(--bg-header);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border-light);
+      padding:
+        calc(10px + env(safe-area-inset-top))
+        calc(14px + env(safe-area-inset-right))
+        10px
+        calc(14px + env(safe-area-inset-left));
+    }
+
+    .top-nav-inner {
+      max-width: 680px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .nav-brand {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .nav-title {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: var(--text-main);
+      line-height: 1.25;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .nav-clock {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--text-sub);
+      margin-top: 1px;
+    }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .nav-btn {
+      appearance: none;
+      border: 1.5px solid var(--border-mid);
+      background: var(--bg-card);
+      color: var(--text-main);
+      min-height: 44px;
+      padding: 0 12px;
+      border-radius: var(--radius-sm);
+      font-family: inherit;
+      font-size: 0.86rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      white-space: nowrap;
+      user-select: none;
+      transition: transform 0.1s ease, background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .nav-btn:active {
+      transform: scale(0.96);
+    }
+
+    .nav-btn-share {
+      background: var(--sky-600);
+      border-color: var(--sky-600);
+      color: #ffffff;
+      box-shadow: 0 3px 10px -2px rgba(2, 132, 199, 0.35);
+    }
+
+    body.night-mode .nav-btn-share {
+      background: #0284c7;
+      border-color: #0284c7;
+      color: #f8fafc;
+    }
+
+    /* ==========================================================================
+       主容器
+       ========================================================================== */
+    .container {
+      width: 100%;
+      max-width: 680px;
+      margin: 0 auto;
+      padding:
+        14px
+        calc(14px + env(safe-area-inset-right))
+        0
+        calc(14px + env(safe-area-inset-left));
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    /* ==========================================================================
+       1. 頂部 4 格統計面板
+       ========================================================================== */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    @media (min-width: 640px) {
+      .stats-grid {
+        grid-template-columns: repeat(4, 1fr);
+      }
+    }
+
+    .stat-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-md);
+      padding: 13px 14px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .stat-card.highlight-warm {
+      background: linear-gradient(180deg, var(--bg-card) 0%, var(--warm-50) 100%);
+      border-color: var(--warm-200);
+    }
+
+    .stat-card.highlight-sky {
+      background: linear-gradient(180deg, var(--bg-card) 0%, var(--sky-50) 100%);
+      border-color: var(--sky-200);
+    }
+
+    .stat-label {
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: var(--text-sub);
+    }
+
+    .stat-value {
+      font-size: 1.38rem;
+      font-weight: 800;
+      color: var(--text-main);
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .stat-card.highlight-warm .stat-value {
+      color: var(--warm-700);
+    }
+
+    .stat-card.highlight-sky .stat-value {
+      color: var(--sky-700);
+    }
+
+    .stat-unit {
+      font-family: var(--font-sans);
+      font-size: 0.82rem;
+      font-weight: 700;
+      margin-left: 3px;
+      color: var(--text-sub);
+    }
+
+    .stat-sub {
+      font-size: 0.74rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* ==========================================================================
+       卡片共用結構
+       ========================================================================== */
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+    }
+
+    .card-header {
+      padding: 13px 16px;
+      border-bottom: 1px solid var(--border-light);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .card-title {
+      font-size: 0.96rem;
+      font-weight: 800;
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .card-body {
+      padding: 16px;
+    }
+
+    /* ==========================================================================
+       2. 極速輸入食奶卡片（免填日期時間）
+       ========================================================================== */
+    .auto-time-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: var(--mint-700);
+      background: var(--mint-50);
+      border: 1px solid var(--mint-200);
+      padding: 3px 10px;
+      border-radius: var(--radius-full);
+    }
+
+    .ml-input-row {
+      display: flex;
+      align-items: stretch;
+      gap: 8px;
+    }
+
+    .ml-input-wrap {
+      flex: 1;
+      position: relative;
+      display: flex;
+      align-items: center;
+      min-width: 0;
+    }
+
+    .ml-input {
+      width: 100%;
+      min-height: 60px;
+      font-family: var(--font-num);
+      font-variant-numeric: tabular-nums;
+      font-size: 2rem;
+      font-weight: 800;
+      color: var(--text-main);
+      background: var(--bg-input);
+      border: 2px solid var(--border-mid);
+      border-radius: var(--radius-md);
+      padding: 8px 58px 8px 16px;
+      text-align: center;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .ml-input::placeholder {
+      font-family: var(--font-sans);
+      font-size: 1.05rem;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .ml-input:focus {
+      border-color: var(--warm-500);
+      box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.18);
+    }
+
+    .ml-suffix {
+      position: absolute;
+      right: 16px;
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: var(--text-sub);
+      pointer-events: none;
+      user-select: none;
+    }
+
+    .step-btn {
+      appearance: none;
+      min-width: 54px;
+      min-height: 60px;
+      border-radius: var(--radius-md);
+      border: 1.5px solid var(--border-mid);
+      background: var(--bg-subtle);
+      color: var(--text-main);
+      font-family: var(--font-num);
+      font-size: 0.98rem;
+      font-weight: 800;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+      transition: transform 0.1s ease, background-color 0.14s ease;
+    }
+
+    .step-btn:active {
+      transform: scale(0.95);
+    }
+
+    /* 常用奶量快捷按鈕 */
+    .preset-grid {
+      margin-top: 12px;
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 7px;
+    }
+
+    @media (max-width: 440px) {
+      .preset-grid {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+
+    .preset-btn {
+      appearance: none;
+      min-height: 44px;
+      border-radius: var(--radius-sm);
+      border: 1.5px solid var(--border-light);
+      background: var(--bg-subtle);
+      color: var(--text-main);
+      font-family: var(--font-num);
+      font-size: 0.98rem;
+      font-weight: 800;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      user-select: none;
+      transition: all 0.12s ease;
+    }
+
+    .preset-btn span {
+      font-family: var(--font-sans);
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+
+    .preset-btn:active {
+      transform: scale(0.95);
+    }
+
+    .preset-btn.selected {
+      background: var(--warm-100);
+      border-color: var(--warm-500);
+      color: var(--warm-700);
+    }
+
+    .preset-btn.selected span {
+      color: var(--warm-700);
+    }
+
+    /* 奶類選擇列（可選填輕量標籤） */
+    .type-row {
+      margin-top: 12px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 7px;
+    }
+
+    .type-chip {
+      appearance: none;
+      min-height: 44px;
+      padding: 6px 4px;
+      border-radius: var(--radius-sm);
+      border: 1.5px solid var(--border-light);
+      background: var(--bg-card);
+      color: var(--text-sub);
+      font-family: inherit;
+      font-size: 0.84rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      white-space: nowrap;
+      user-select: none;
+      transition: all 0.14s ease;
+    }
+
+    .type-chip:active {
+      transform: scale(0.96);
+    }
+
+    .type-chip.active {
+      background: var(--sky-50);
+      border-color: var(--sky-600);
+      color: var(--sky-700);
+    }
+
+    /* 單行簡短備註 */
+    .note-row {
+      margin-top: 10px;
+    }
+
+    .text-input {
+      width: 100%;
+      min-height: 44px;
+      font-family: inherit;
+      font-size: 1rem; /* >= 16px 防止 iOS 自動縮放 */
+      color: var(--text-main);
+      background: var(--bg-input);
+      border: 1.5px solid var(--border-light);
+      border-radius: var(--radius-sm);
+      padding: 9px 13px;
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+
+    .text-input::placeholder {
+      color: var(--text-muted);
+      font-size: 0.9rem;
+    }
+
+    .text-input:focus {
+      border-color: var(--warm-500);
+    }
+
+    /* 特大主按鈕：立即記錄 */
+    .btn-record {
+      appearance: none;
+      margin-top: 13px;
+      width: 100%;
+      min-height: 54px;
+      border: none;
+      border-radius: var(--radius-md);
+      background: linear-gradient(135deg, #f59e0b, #d97706);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 1.08rem;
+      font-weight: 800;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      box-shadow: 0 6px 16px -4px rgba(217, 119, 6, 0.42);
+      user-select: none;
+      transition: transform 0.1s ease, filter 0.15s ease;
+    }
+
+    body.night-mode .btn-record {
+      background: linear-gradient(135deg, #d97706, #b45309);
+      color: #fffbeb;
+      box-shadow: 0 6px 16px -4px rgba(0, 0, 0, 0.5);
+    }
+
+    .btn-record:active {
+      transform: scale(0.98);
+    }
+
+    .input-hint {
+      margin-top: 8px;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      text-align: center;
+    }
+
+    /* ==========================================================================
+       3. 記錄清單與篩選工具列
+       ========================================================================== */
+    .filter-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .filter-pill {
+      appearance: none;
+      min-height: 36px;
+      padding: 0 12px;
+      border-radius: var(--radius-full);
+      border: 1.5px solid var(--border-light);
+      background: var(--bg-subtle);
+      color: var(--text-sub);
+      font-family: inherit;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+
+    .filter-pill.active {
+      background: var(--warm-100);
+      border-color: var(--warm-500);
+      color: var(--warm-700);
+    }
+
+    .btn-backfill {
+      appearance: none;
+      min-height: 36px;
+      padding: 0 11px;
+      border-radius: var(--radius-sm);
+      border: 1.5px solid var(--border-mid);
+      background: var(--bg-card);
+      color: var(--text-sub);
+      font-family: inherit;
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* 日期分組 */
+    .day-group {
+      border-bottom: 1px solid var(--border-light);
+    }
+
+    .day-group:last-child {
+      border-bottom: none;
+    }
+
+    .day-header {
+      padding: 10px 16px;
+      background: var(--bg-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      border-bottom: 1px solid var(--border-light);
+    }
+
+    .day-title {
+      font-size: 0.84rem;
+      font-weight: 800;
+      color: var(--text-main);
+    }
+
+    .day-subtotal {
+      font-size: 0.8rem;
+      font-weight: 800;
+      color: var(--warm-700);
+      white-space: nowrap;
+    }
+
+    /* 單筆食奶記錄列 */
+    .record-item {
+      padding: 13px 16px;
+      border-bottom: 1px solid var(--border-light);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .record-item:last-child {
+      border-bottom: none;
+    }
+
+    .record-left {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .record-time-col {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      min-width: 68px;
+      flex-shrink: 0;
+    }
+
+    .record-time {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: var(--text-main);
+      line-height: 1.2;
+    }
+
+    .record-gap {
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-top: 2px;
+      white-space: nowrap;
+    }
+
+    .record-info-col {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .record-main-line {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+
+    .record-ml {
+      font-size: 1.28rem;
+      font-weight: 800;
+      color: var(--warm-700);
+      line-height: 1.15;
+    }
+
+    .record-ml.direct-feed {
+      font-family: var(--font-sans);
+      font-size: 1.05rem;
+      color: var(--rose-700);
+    }
+
+    .type-badge {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: var(--radius-full);
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+
+    .type-formula {
+      background: var(--sky-50);
+      border-color: var(--sky-200);
+      color: var(--sky-700);
+    }
+
+    .type-breast {
+      background: var(--mint-50);
+      border-color: var(--mint-200);
+      color: var(--mint-700);
+    }
+
+    .type-mixed {
+      background: var(--violet-50);
+      border-color: var(--violet-200);
+      color: var(--violet-700);
+    }
+
+    .type-direct {
+      background: var(--rose-50);
+      border-color: var(--rose-200);
+      color: var(--rose-700);
+    }
+
+    .record-note {
+      font-size: 0.82rem;
+      color: var(--text-sub);
+      word-break: break-word;
+      line-height: 1.38;
+    }
+
+    .record-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .icon-action-btn {
+      appearance: none;
+      width: 40px;
+      height: 40px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-light);
+      background: var(--bg-subtle);
+      color: var(--text-sub);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background-color 0.14s ease, color 0.14s ease;
+    }
+
+    .icon-action-btn:active {
+      transform: scale(0.94);
+    }
+
+    .icon-action-btn.del:hover {
+      background: var(--danger-50);
+      border-color: var(--danger-200);
+      color: var(--danger-600);
+    }
+
+    .empty-state {
+      padding: 40px 20px;
+      text-align: center;
+      color: var(--text-muted);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .empty-emoji {
+      font-size: 2.2rem;
+      line-height: 1;
+    }
+
+    .empty-title {
+      font-size: 0.96rem;
+      font-weight: 700;
+      color: var(--text-sub);
+    }
+
+    .empty-desc {
+      font-size: 0.84rem;
+      max-width: 280px;
+    }
+
+    /* 底部快速分享條 */
+    .bottom-share-cta {
+      appearance: none;
+      width: 100%;
+      min-height: 50px;
+      border-radius: var(--radius-md);
+      border: 1.5px solid var(--sky-200);
+      background: var(--sky-50);
+      color: var(--sky-700);
+      font-family: inherit;
+      font-size: 0.96rem;
+      font-weight: 800;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .bottom-share-cta:active {
+      transform: scale(0.98);
+    }
+
+    /* ==========================================================================
+       彈窗系統（編輯彈窗 + 多方式離線分享面板）
+       ========================================================================== */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.56);
+      backdrop-filter: blur(3px);
+      -webkit-backdrop-filter: blur(3px);
+      z-index: 200;
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 12px;
+    }
+
+    @media (min-width: 560px) {
+      .modal-backdrop {
+        align-items: center;
+      }
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-sheet {
+      width: 100%;
+      max-width: 540px;
+      max-height: 88dvh;
+      background: var(--bg-card);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-md);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      animation: sheetUp 0.18s ease-out;
+    }
+
+    @keyframes sheetUp {
+      from { opacity: 0; transform: translateY(16px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .modal-header {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border-light);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .modal-title {
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: var(--text-main);
+    }
+
+    .modal-close {
+      appearance: none;
+      width: 40px;
+      height: 40px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-light);
+      background: var(--bg-subtle);
+      color: var(--text-sub);
+      font-size: 1.3rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .modal-body {
+      padding: 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .modal-footer {
+      padding: 12px 16px;
+      border-top: 1px solid var(--border-light);
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    /* 通用按鈕 */
+    .btn {
+      appearance: none;
+      min-height: 44px;
+      padding: 0 16px;
+      border-radius: var(--radius-sm);
+      border: 1.5px solid var(--border-mid);
+      background: var(--bg-card);
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 0.9rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      white-space: nowrap;
+      user-select: none;
+      transition: transform 0.1s ease, opacity 0.15s ease;
+    }
+
+    .btn:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--warm-600);
+      border-color: var(--warm-600);
+      color: #ffffff;
+    }
+
+    .btn-sky {
+      background: var(--sky-600);
+      border-color: var(--sky-600);
+      color: #ffffff;
+    }
+
+    body.night-mode .btn-primary {
+      background: #d97706;
+      border-color: #d97706;
+      color: #fffbeb;
+    }
+
+    body.night-mode .btn-sky {
+      background: #0284c7;
+      border-color: #0284c7;
+      color: #f8fafc;
+    }
+
+    .btn-full {
+      width: 100%;
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .btn-row .btn {
+      flex: 1;
+      min-width: 130px;
+    }
+
+    /* 表單控制項 */
+    .form-grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .field label {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--text-sub);
+    }
+
+    .field input,
+    .field select,
+    .field textarea {
+      width: 100%;
+      min-height: 44px;
+      font-family: inherit;
+      font-size: 1rem;
+      color: var(--text-main);
+      background: var(--bg-input);
+      border: 1.5px solid var(--border-mid);
+      border-radius: var(--radius-sm);
+      padding: 8px 12px;
+      outline: none;
+    }
+
+    .field textarea {
+      min-height: 96px;
+      resize: vertical;
+      line-height: 1.5;
+      font-size: 0.88rem;
+    }
+
+    /* 分享面板專屬樣式 */
+    .scope-bar {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      background: var(--bg-subtle);
+      padding: 4px;
+      border-radius: var(--radius-sm);
+    }
+
+    .scope-btn {
+      appearance: none;
+      min-height: 38px;
+      border: none;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--text-sub);
+      font-family: inherit;
+      font-size: 0.84rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .scope-btn.active {
+      background: var(--bg-card);
+      color: var(--text-main);
+      box-shadow: var(--shadow-xs);
+    }
+
+    .share-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+
+    .share-tab {
+      appearance: none;
+      min-height: 44px;
+      padding: 6px 4px;
+      border-radius: var(--radius-sm);
+      border: 1.5px solid var(--border-light);
+      background: var(--bg-subtle);
+      color: var(--text-sub);
+      font-family: inherit;
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      line-height: 1.2;
+    }
+
+    .share-tab.active {
+      background: var(--sky-50);
+      border-color: var(--sky-600);
+      color: var(--sky-700);
+    }
+
+    .share-pane {
+      display: none;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .share-pane.active {
+      display: flex;
+    }
+
+    .share-text-preview {
+      width: 100%;
+      min-height: 185px;
+      max-height: 250px;
+      font-family: var(--font-num);
+      font-size: 0.84rem;
+      line-height: 1.58;
+      color: var(--text-main);
+      background: var(--bg-input);
+      border: 1.5px solid var(--border-light);
+      border-radius: var(--radius-sm);
+      padding: 12px;
+      white-space: pre-wrap;
+      overflow-y: auto;
+      resize: none;
+      outline: none;
+    }
+
+    .canvas-preview-wrap {
+      width: 100%;
+      background: var(--bg-subtle);
+      border: 1.5px solid var(--border-light);
+      border-radius: var(--radius-md);
+      padding: 10px;
+      display: flex;
+      justify-content: center;
+      max-height: 320px;
+      overflow-y: auto;
+    }
+
+    .canvas-preview-img {
+      width: 100%;
+      max-width: 390px;
+      height: auto;
+      border-radius: 10px;
+      box-shadow: var(--shadow-sm);
+      display: block;
+    }
+
+    .info-box {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-sm);
+      padding: 12px;
+      font-size: 0.84rem;
+      color: var(--text-sub);
+      line-height: 1.5;
+    }
+
+    .divider-line {
+      height: 1px;
+      background: var(--border-light);
+      margin: 2px 0;
+    }
+
+    .hidden-file-input {
+      display: none;
+    }
+
+    /* ==========================================================================
+       Toast 提示（含 5 秒刪除復原）
+       ========================================================================== */
+    .toast-container {
+      position: fixed;
+      left: 50%;
+      bottom: calc(18px + env(safe-area-inset-bottom));
+      transform: translateX(-50%);
+      z-index: 400;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      width: calc(100% - 28px);
+      max-width: 420px;
+      pointer-events: none;
+    }
+
+    .toast {
+      background: #1e293b;
+      color: #f8fafc;
+      padding: 12px 16px;
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-md);
+      font-size: 0.9rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      pointer-events: auto;
+      animation: toastPop 0.18s ease-out;
+    }
+
+    .toast.toast-success {
+      background: #065f46;
+    }
+
+    .toast.toast-error {
+      background: #991b1b;
+    }
+
+    .toast-undo {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.45);
+      background: rgba(255, 255, 255, 0.16);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 0.82rem;
+      font-weight: 800;
+      padding: 6px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    @keyframes toastPop {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body>
+  <!-- 頂部導覽列 -->
+  <header class="top-nav">
+    <div class="top-nav-inner">
+      <div class="nav-brand">
+        <h1 class="nav-title">🍼 BB 食奶記錄表</h1>
+        <div class="nav-clock num" id="liveClock">--:--</div>
+      </div>
+      <div class="nav-actions">
+        <button type="button" id="nightModeBtn" class="nav-btn" aria-label="切換夜間護眼模式" title="夜間模式">
+          <span id="nightIcon">🌙</span>
+          <span id="nightLabel">夜間</span>
+        </button>
+        <button type="button" id="openShareBtn" class="nav-btn nav-btn-share">
+          <span>📤</span>
+          <span>分享</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 頂部 4 格實用統計面板 -->
+    <section class="stats-grid" aria-label="今日餵奶統計">
+      <div class="stat-card highlight-sky">
+        <div class="stat-label">距離上次餵奶</div>
+        <div class="stat-value num" id="statSinceLast">未有記錄</div>
+        <div class="stat-sub num" id="statLastTime">餵完即入自動計時</div>
+      </div>
+
+      <div class="stat-card highlight-warm">
+        <div class="stat-label">今日總奶量</div>
+        <div class="stat-value num"><span id="statTodayMl">0</span><span class="stat-unit">ml</span></div>
+        <div class="stat-sub" id="statTodayMlSub">今日累積奶量</div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-label">今日次數</div>
+        <div class="stat-value num"><span id="statTodayCount">0</span><span class="stat-unit">次</span></div>
+        <div class="stat-sub" id="statTodayCountSub">含瓶餵及親餵</div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-label">今日平均</div>
+        <div class="stat-value num"><span id="statTodayAvg">0</span><span class="stat-unit">ml</span></div>
+        <div class="stat-sub num" id="statYesterdaySub">昨日總計：0 ml</div>
+      </div>
+    </section>
+
+    <!-- 極速輸入卡片（毋須入日期時間） -->
+    <section class="card" aria-label="快速記錄食奶">
+      <div class="card-header">
+        <div class="card-title">
+          <span>✨ 餵完即記</span>
+        </div>
+        <span class="auto-time-badge">⏱ 自動記低而家日期同時間</span>
+      </div>
+
+      <div class="card-body">
+        <form id="quickLogForm" novalidate>
+          <!-- 特大奶量輸入框 + 微調鍵 -->
+          <div class="ml-input-row">
+            <button type="button" class="step-btn" id="minus10Btn" aria-label="減少 10 ml">-10</button>
+            <div class="ml-input-wrap">
+              <input
+                type="number"
+                id="mlInput"
+                class="ml-input"
+                inputmode="numeric"
+                pattern="[0-9]*"
+                min="0"
+                max="500"
+                step="5"
+                placeholder="輸入奶量"
+                autocomplete="off"
+              >
+              <span class="ml-suffix">ml</span>
+            </div>
+            <button type="button" class="step-btn" id="plus10Btn" aria-label="增加 10 ml">+10</button>
+          </div>
+
+          <!-- 常用奶量快捷按鈕 -->
+          <div class="preset-grid" aria-label="常用奶量快捷鍵">
+            <button type="button" class="preset-btn" data-ml="30">30<span>ml</span></button>
+            <button type="button" class="preset-btn" data-ml="60">60<span>ml</span></button>
+            <button type="button" class="preset-btn" data-ml="90">90<span>ml</span></button>
+            <button type="button" class="preset-btn" data-ml="120">120<span>ml</span></button>
+            <button type="button" class="preset-btn" data-ml="150">150<span>ml</span></button>
+            <button type="button" class="preset-btn" data-ml="180">180<span>ml</span></button>
+          </div>
+
+          <!-- 奶類標籤選擇 -->
+          <div class="type-row" role="radiogroup" aria-label="奶類">
+            <button type="button" class="type-chip active" data-type="配方奶" role="radio" aria-checked="true">配方奶</button>
+            <button type="button" class="type-chip" data-type="母乳瓶餵" role="radio" aria-checked="false">母乳瓶餵</button>
+            <button type="button" class="type-chip" data-type="混合" role="radio" aria-checked="false">混合</button>
+            <button type="button" class="type-chip" data-type="親餵" role="radio" aria-checked="false">親餵</button>
+          </div>
+
+          <!-- 單行簡短備註 -->
+          <div class="note-row">
+            <input
+              type="text"
+              id="noteInput"
+              class="text-input"
+              maxlength="80"
+              placeholder="備註（選填，如：掃風順暢、少許嘔奶）"
+              autocomplete="off"
+            >
+          </div>
+
+          <!-- 特大主記錄按鈕 -->
+          <button type="submit" class="btn-record" id="submitRecordBtn">
+            <span>✅ 立即記錄</span>
+          </button>
+          <p class="input-hint" id="quickInputHint">揀好或打入 ml 數，一撳即自動記低日期及時間</p>
+        </form>
+      </div>
+    </section>
+
+    <!-- 食奶記錄清單 -->
+    <section class="card" aria-label="食奶記錄清單">
+      <div class="card-header">
+        <div class="filter-bar" role="tablist" aria-label="記錄篩選">
+          <button type="button" class="filter-pill active" data-filter="today" role="tab" aria-selected="true">今日</button>
+          <button type="button" class="filter-pill" data-filter="7days" role="tab" aria-selected="false">最近 7 日</button>
+          <button type="button" class="filter-pill" data-filter="all" role="tab" aria-selected="false">全部</button>
+        </div>
+        <button type="button" class="btn-backfill" id="addBackfillBtn">+ 補錄舊記錄</button>
+      </div>
+
+      <div id="recordsListContainer"></div>
+    </section>
+
+    <!-- 底部顯眼分享入口 -->
+    <button type="button" id="bottomShareBtn" class="bottom-share-cta">
+      <span>📤</span>
+      <span>離線分享記錄給家人／陪月／醫生</span>
+    </button>
+  </main>
+
+  <!-- ========================================================================
+       編輯／補錄記錄彈窗
+       ======================================================================== -->
+  <div class="modal-backdrop" id="editModal" role="dialog" aria-modal="true" aria-labelledby="editModalTitle">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 class="modal-title" id="editModalTitle">編輯食奶記錄</h2>
+        <button type="button" class="modal-close" id="closeEditModalBtn" aria-label="關閉">&times;</button>
+      </div>
+      <form id="editForm" novalidate>
+        <div class="modal-body">
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="editDate">日期</label>
+              <input type="date" id="editDate" class="num" required>
+            </div>
+            <div class="field">
+              <label for="editTime">時間</label>
+              <input type="time" id="editTime" class="num" required>
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="editMl">奶量（ml）</label>
+              <input type="number" id="editMl" class="num" inputmode="numeric" min="0" max="500" placeholder="0">
+            </div>
+            <div class="field">
+              <label for="editType">奶類</label>
+              <select id="editType">
+                <option value="配方奶">配方奶</option>
+                <option value="母乳瓶餵">母乳瓶餵</option>
+                <option value="混合">混合</option>
+                <option value="親餵">親餵</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="editNote">備註（選填）</label>
+            <input type="text" id="editNote" maxlength="80" placeholder="例如：掃風順暢、少許嘔奶">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn" id="cancelEditBtn">取消</button>
+          <button type="submit" class="btn btn-primary">儲存修改</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       多方式離線分享面板
+       ======================================================================== -->
+  <div class="modal-backdrop" id="shareModal" role="dialog" aria-modal="true" aria-labelledby="shareModalTitle">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 class="modal-title" id="shareModalTitle">📤 離線分享食奶記錄</h2>
+        <button type="button" class="modal-close" id="closeShareModalBtn" aria-label="關閉">&times;</button>
+      </div>
+
+      <div class="modal-body">
+        <!-- 分享範圍切換 -->
+        <div>
+          <div class="scope-bar" role="radiogroup" aria-label="分享範圍">
+            <button type="button" class="scope-btn active" data-scope="today">僅今日</button>
+            <button type="button" class="scope-btn" data-scope="3days">最近 3 日</button>
+            <button type="button" class="scope-btn" data-scope="all">全部記錄</button>
+          </div>
+        </div>
+
+        <!-- 4 種分享方式分頁 -->
+        <div class="share-tabs" role="tablist" aria-label="分享方式">
+          <button type="button" class="share-tab active" data-share-tab="text" role="tab">
+            <span>💬</span><span>複製文字</span>
+          </button>
+          <button type="button" class="share-tab" data-share-tab="image" role="tab">
+            <span>🖼️</span><span>時間表圖</span>
+          </button>
+          <button type="button" class="share-tab" data-share-tab="csv" role="tab">
+            <span>📊</span><span>匯出 CSV</span>
+          </button>
+          <button type="button" class="share-tab" data-share-tab="sync" role="tab">
+            <span>🔄</span><span>家人同步</span>
+          </button>
+        </div>
+
+        <!-- 方式一：純文字分享（WhatsApp / Signal / 家庭群組） -->
+        <div class="share-pane active" id="sharePaneText">
+          <textarea id="shareTextPreview" class="share-text-preview" readonly></textarea>
+          <div class="btn-row">
+            <button type="button" class="btn btn-primary" id="copyShareTextBtn">📋 複製文字</button>
+            <button type="button" class="btn btn-sky" id="nativeShareTextBtn" style="display: none;">📲 直接分享</button>
+          </div>
+        </div>
+
+        <!-- 方式二：離線生成 PNG 食奶時間表圖片 -->
+        <div class="share-pane" id="sharePaneImage">
+          <div class="canvas-preview-wrap" id="canvasPreviewWrap">
+            <img id="cardPreviewImg" class="canvas-preview-img" alt="BB 食奶時間表預覽圖片">
+          </div>
+          <div class="btn-row">
+            <button type="button" class="btn btn-primary" id="downloadPngBtn">🖼️ 下載／儲存圖片</button>
+            <button type="button" class="btn btn-sky" id="nativeShareImgBtn" style="display: none;">📲 直接傳送圖片</button>
+          </div>
+          <div class="info-box">
+            圖片於手機本機 100% 離線生成，可直接傳去 WhatsApp、AirDrop 俾伴侶、陪月、四大長老或兒科醫生查閱，對方毋須裝 App。
+          </div>
+        </div>
+
+        <!-- 方式三：匯出 CSV（Excel / Numbers 適用） -->
+        <div class="share-pane" id="sharePaneCsv">
+          <div class="info-box" id="csvSummaryInfo">
+            將所選範圍的食奶記錄匯出為 Excel / Numbers 適用的 CSV 檔案（已內置 UTF-8 BOM 編碼，開啟繁體中文保證無亂碼）。
+          </div>
+          <button type="button" class="btn btn-primary btn-full" id="downloadCsvBtn">📊 下載 CSV 檔案</button>
+        </div>
+
+        <!-- 方式四：家人離線同步（備份／合併資料） -->
+        <div class="share-pane" id="sharePaneSync">
+          <div class="info-box">
+            <strong>步驟 1（分享俾家人）：</strong>匯出同步檔（.json）或複製同步碼，用 WhatsApp / AirDrop 傳俾爸爸媽媽或陪月。
+          </div>
+          <div class="btn-row">
+            <button type="button" class="btn btn-sky" id="exportJsonBtn">💾 匯出同步檔 (.json)</button>
+            <button type="button" class="btn" id="copySyncCodeBtn">📋 複製同步碼</button>
+          </div>
+
+          <div class="divider-line"></div>
+
+          <div class="info-box">
+            <strong>步驟 2（接收並合併）：</strong>揀選家人傳來嘅 .json 檔，或者將同步碼貼落下面，系統會自動去重並合併最新記錄。
+          </div>
+
+          <input type="file" id="importJsonFile" class="hidden-file-input" accept=".json,application/json,text/plain">
+          <button type="button" class="btn btn-full" id="triggerImportFileBtn">📂 選擇同步檔 (.json) 並合併</button>
+
+          <div class="field">
+            <label for="syncCodeTextarea">或貼上家人傳來的同步碼：</label>
+            <textarea id="syncCodeTextarea" placeholder="喺呢度貼上同步碼，再撳下面「合併記錄」"></textarea>
+          </div>
+          <button type="button" class="btn btn-primary btn-full" id="mergeSyncCodeBtn">🔄 合併同步碼記錄</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 隱藏離線繪圖畫布 -->
+  <canvas id="exportCanvas" style="display: none;"></canvas>
+
+  <!-- Toast 通知容器 -->
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* ========================================================================
+         常數與應用程式狀態
+         ======================================================================== */
+      const STORAGE_RECORDS_KEY = 'hk_baby_milk_log_records_v1';
+      const STORAGE_PREFS_KEY = 'hk_baby_milk_log_prefs_v1';
+      const MILK_TYPES = ['配方奶', '母乳瓶餵', '混合', '親餵'];
+      const WEEKDAYS_HK = ['日', '一', '二', '三', '四', '五', '六'];
+
+      /**
+       * @type {Array<{id: string, date: string, time: string, ml: number, type: string, note: string, createdAt: number}>}
+       */
+      let records = [];
+
+      /** 使用者偏好設定（夜間模式、上次選擇奶類） */
+      let prefs = {
+        nightMode: false,
+        lastType: '配方奶'
+      };
+
+      /** 清單篩選：'today' | '7days' | 'all' */
+      let activeFilter = 'today';
+
+      /** 分享面板狀態 */
+      let shareScope = 'today'; // 'today' | '3days' | 'all'
+      let shareTab = 'text';    // 'text' | 'image' | 'csv' | 'sync'
+      let latestPngBlob = null;
+      let latestPngDataUrl = '';
+
+      /** 編輯彈窗目標 ID（null 表示補錄新記錄） */
+      let editingRecordId = null;
+
+      /** 暫存剛刪除的記錄供 5 秒復原 */
+      let lastDeletedRecord = null;
+
+      /* ========================================================================
+         DOM 快取
+         ======================================================================== */
+      const els = {
+        themeColorMeta: document.getElementById('themeColorMeta'),
+        liveClock: document.getElementById('liveClock'),
+        nightModeBtn: document.getElementById('nightModeBtn'),
+        nightIcon: document.getElementById('nightIcon'),
+        nightLabel: document.getElementById('nightLabel'),
+        openShareBtn: document.getElementById('openShareBtn'),
+        bottomShareBtn: document.getElementById('bottomShareBtn'),
+
+        statSinceLast: document.getElementById('statSinceLast'),
+        statLastTime: document.getElementById('statLastTime'),
+        statTodayMl: document.getElementById('statTodayMl'),
+        statTodayMlSub: document.getElementById('statTodayMlSub'),
+        statTodayCount: document.getElementById('statTodayCount'),
+        statTodayCountSub: document.getElementById('statTodayCountSub'),
+        statTodayAvg: document.getElementById('statTodayAvg'),
+        statYesterdaySub: document.getElementById('statYesterdaySub'),
+
+        quickLogForm: document.getElementById('quickLogForm'),
+        mlInput: document.getElementById('mlInput'),
+        minus10Btn: document.getElementById('minus10Btn'),
+        plus10Btn: document.getElementById('plus10Btn'),
+        presetBtns: document.querySelectorAll('.preset-btn'),
+        typeChips: document.querySelectorAll('.type-chip'),
+        noteInput: document.getElementById('noteInput'),
+        quickInputHint: document.getElementById('quickInputHint'),
+
+        filterPills: document.querySelectorAll('.filter-pill'),
+        addBackfillBtn: document.getElementById('addBackfillBtn'),
+        recordsListContainer: document.getElementById('recordsListContainer'),
+
+        editModal: document.getElementById('editModal'),
+        editModalTitle: document.getElementById('editModalTitle'),
+        closeEditModalBtn: document.getElementById('closeEditModalBtn'),
+        cancelEditBtn: document.getElementById('cancelEditBtn'),
+        editForm: document.getElementById('editForm'),
+        editDate: document.getElementById('editDate'),
+        editTime: document.getElementById('editTime'),
+        editMl: document.getElementById('editMl'),
+        editType: document.getElementById('editType'),
+        editNote: document.getElementById('editNote'),
+
+        shareModal: document.getElementById('shareModal'),
+        closeShareModalBtn: document.getElementById('closeShareModalBtn'),
+        scopeBtns: document.querySelectorAll('.scope-btn'),
+        shareTabs: document.querySelectorAll('.share-tab'),
+        sharePaneText: document.getElementById('sharePaneText'),
+        sharePaneImage: document.getElementById('sharePaneImage'),
+        sharePaneCsv: document.getElementById('sharePaneCsv'),
+        sharePaneSync: document.getElementById('sharePaneSync'),
+        shareTextPreview: document.getElementById('shareTextPreview'),
+        copyShareTextBtn: document.getElementById('copyShareTextBtn'),
+        nativeShareTextBtn: document.getElementById('nativeShareTextBtn'),
+        cardPreviewImg: document.getElementById('cardPreviewImg'),
+        downloadPngBtn: document.getElementById('downloadPngBtn'),
+        nativeShareImgBtn: document.getElementById('nativeShareImgBtn'),
+        csvSummaryInfo: document.getElementById('csvSummaryInfo'),
+        downloadCsvBtn: document.getElementById('downloadCsvBtn'),
+        exportJsonBtn: document.getElementById('exportJsonBtn'),
+        copySyncCodeBtn: document.getElementById('copySyncCodeBtn'),
+        importJsonFile: document.getElementById('importJsonFile'),
+        triggerImportFileBtn: document.getElementById('triggerImportFileBtn'),
+        syncCodeTextarea: document.getElementById('syncCodeTextarea'),
+        mergeSyncCodeBtn: document.getElementById('mergeSyncCodeBtn'),
+
+        exportCanvas: document.getElementById('exportCanvas'),
+        toastContainer: document.getElementById('toastContainer')
+      };
+
+      /* ========================================================================
+         日期與時間工具函式（全本機時區，避免半夜 00:00-07:59 UTC 錯日）
+         ======================================================================== */
+      function pad2(n) {
+        return String(n).padStart(2, '0');
+      }
+
+      function formatDateLocal(dateObj) {
+        const y = dateObj.getFullYear();
+        const m = pad2(dateObj.getMonth() + 1);
+        const d = pad2(dateObj.getDate());
+        return `${y}-${m}-${d}`;
+      }
+
+      function formatTimeLocal(dateObj) {
+        return `${pad2(dateObj.getHours())}:${pad2(dateObj.getMinutes())}`;
+      }
+
+      function getTodayStr() {
+        return formatDateLocal(new Date());
+      }
+
+      function getDateOffsetStr(daysAgo) {
+        const d = new Date();
+        d.setDate(d.getDate() - daysAgo);
+        return formatDateLocal(d);
+      }
+
+      /**
+       * 將 YYYY-MM-DD + HH:mm 轉為本機毫秒時間戳
+       */
+      function getRecordTimestamp(rec) {
+        const dp = String(rec.date || '').split('-').map(Number);
+        const tp = String(rec.time || '00:00').split(':').map(Number);
+        if (dp.length !== 3 || tp.length < 2) return 0;
+        return new Date(dp[0], dp[1] - 1, dp[2], tp[0], tp[1], 0, 0).getTime();
+      }
+
+      /**
+       * 產生友善的日期分組標題，如 2026-11-30（今日）
+       */
+      function formatDateHeading(dateStr) {
+        const today = getTodayStr();
+        const yesterday = getDateOffsetStr(1);
+        if (dateStr === today) return `${dateStr}（今日）`;
+        if (dateStr === yesterday) return `${dateStr}（昨日）`;
+        const dp = dateStr.split('-').map(Number);
+        if (dp.length === 3) {
+          const dt = new Date(dp[0], dp[1] - 1, dp[2]);
+          return `${dateStr}（星期${WEEKDAYS_HK[dt.getDay()]}）`;
+        }
+        return dateStr;
+      }
+
+      /**
+       * 格式化時間間隔（分鐘 -> 「X小時Y分」）
+       */
+      function formatDurationShort(totalMins) {
+        if (totalMins < 1) return '不足1分';
+        const hrs = Math.floor(totalMins / 60);
+        const mins = totalMins % 60;
+        if (hrs === 0) return `${mins}分鐘`;
+        if (mins === 0) return `${hrs}小時`;
+        return `${hrs}小時${mins}分`;
+      }
+
+      function generateId() {
+        return 'mk_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      /**
+       * 安全複製文字至剪貼簿（使用 execCommand 兼容離線與 iFrame）
+       */
+      function copyTextToClipboard(text) {
+        try {
+          const area = document.createElement('textarea');
+          area.value = text;
+          area.setAttribute('readonly', '');
+          area.style.position = 'fixed';
+          area.style.top = '-9999px';
+          area.style.left = '-9999px';
+          document.body.appendChild(area);
+          area.focus();
+          area.select();
+          area.setSelectionRange(0, area.value.length);
+          const ok = document.execCommand('copy');
+          document.body.removeChild(area);
+          return ok;
+        } catch (err) {
+          console.error('複製失敗：', err);
+          return false;
+        }
+      }
+
+      /* ========================================================================
+         localStorage 持久化讀寫
+         ======================================================================== */
+      function loadData() {
+        try {
+          const rawPrefs = localStorage.getItem(STORAGE_PREFS_KEY);
+          if (rawPrefs) {
+            const parsedPrefs = JSON.parse(rawPrefs);
+            if (typeof parsedPrefs.nightMode === 'boolean') {
+              prefs.nightMode = parsedPrefs.nightMode;
+            }
+            if (MILK_TYPES.includes(parsedPrefs.lastType)) {
+              prefs.lastType = parsedPrefs.lastType;
+            }
+          }
+        } catch (err) {
+          console.error('讀取設定失敗：', err);
+        }
+
+        try {
+          const rawRecs = localStorage.getItem(STORAGE_RECORDS_KEY);
+          if (rawRecs) {
+            const parsed = JSON.parse(rawRecs);
+            if (Array.isArray(parsed)) {
+              records = parsed.filter(isValidRecord);
+            }
+          }
+        } catch (err) {
+          console.error('讀取記錄失敗：', err);
+          records = [];
+        }
+      }
+
+      function savePrefs() {
+        try {
+          localStorage.setItem(STORAGE_PREFS_KEY, JSON.stringify(prefs));
+        } catch (err) {
+          console.error('儲存設定失敗：', err);
+        }
+      }
+
+      function saveRecords() {
+        try {
+          localStorage.setItem(STORAGE_RECORDS_KEY, JSON.stringify(records));
+        } catch (err) {
+          console.error('儲存記錄失敗：', err);
+          showToast('儲存空間受限，建議匯出備份檔案', 'error');
+        }
+      }
+
+      function isValidRecord(item) {
+        if (!item || typeof item !== 'object') return false;
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(String(item.date || ''))) return false;
+        if (!/^\d{2}:\d{2}$/.test(String(item.time || ''))) return false;
+        const mlNum = Number(item.ml);
+        if (!Number.isFinite(mlNum) || mlNum < 0 || mlNum > 2000) return false;
+        return true;
+      }
+
+      /* ========================================================================
+         排序與餐距計算
+         ======================================================================== */
+
+      /**
+       * 取得依時間由舊到新排序的記錄，並計算每一餐距離上一餐的分鐘數
+       * 回傳 Map<id, gapMinutes | null>
+       */
+      function computeGapMap(allRecs) {
+        const sortedAsc = allRecs.slice().sort(function (a, b) {
+          const diff = getRecordTimestamp(a) - getRecordTimestamp(b);
+          if (diff !== 0) return diff;
+          return (a.createdAt || 0) - (b.createdAt || 0);
+        });
+
+        const gapMap = new Map();
+        for (let i = 0; i < sortedAsc.length; i++) {
+          if (i === 0) {
+            gapMap.set(sortedAsc[i].id, null);
+          } else {
+            const diffMs = getRecordTimestamp(sortedAsc[i]) - getRecordTimestamp(sortedAsc[i - 1]);
+            const diffMins = Math.max(0, Math.round(diffMs / 60000));
+            gapMap.set(sortedAsc[i].id, diffMins);
+          }
+        }
+        return gapMap;
+      }
+
+      /**
+       * 依時間由新到舊排序
+       */
+      function sortRecordsDesc(list) {
+        return list.slice().sort(function (a, b) {
+          const diff = getRecordTimestamp(b) - getRecordTimestamp(a);
+          if (diff !== 0) return diff;
+          return (b.createdAt || 0) - (a.createdAt || 0);
+        });
+      }
+
+      /**
+       * 依範圍過濾記錄（'today' | '3days' | '7days' | 'all'）
+       */
+      function filterRecordsByRange(range) {
+        const today = getTodayStr();
+        if (range === 'today') {
+          return sortRecordsDesc(records.filter(function (r) { return r.date === today; }));
+        }
+        if (range === '3days') {
+          const minDate = getDateOffsetStr(2);
+          return sortRecordsDesc(records.filter(function (r) { return r.date >= minDate; }));
+        }
+        if (range === '7days') {
+          const minDate = getDateOffsetStr(6);
+          return sortRecordsDesc(records.filter(function (r) { return r.date >= minDate; }));
+        }
+        return sortRecordsDesc(records);
+      }
+
+      /* ========================================================================
+         介面渲染：時鐘、夜間模式、統計面板、記錄清單
+         ======================================================================== */
+      function updateLiveClock() {
+        const now = new Date();
+        const dateStr = formatDateLocal(now);
+        const wk = WEEKDAYS_HK[now.getDay()];
+        const timeStr = `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
+        els.liveClock.textContent = `${dateStr}（${wk}）${timeStr}`;
+      }
+
+      function applyNightMode() {
+        document.body.classList.toggle('night-mode', prefs.nightMode);
+        els.nightIcon.textContent = prefs.nightMode ? '☀️' : '🌙';
+        els.nightLabel.textContent = prefs.nightMode ? '日間' : '夜間';
+        els.themeColorMeta.setAttribute('content', prefs.nightMode ? '#11161f' : '#faf7f2');
+      }
+
+      function applySelectedMilkTypeUI() {
+        els.typeChips.forEach(function (chip) {
+          const isSelected = chip.getAttribute('data-type') === prefs.lastType;
+          chip.classList.toggle('active', isSelected);
+          chip.setAttribute('aria-checked', isSelected ? 'true' : 'false');
+        });
+
+        if (prefs.lastType === '親餵') {
+          els.mlInput.placeholder = '可留空或填 0';
+          els.quickInputHint.textContent = '已選「親餵」：可直接撳「立即記錄」（毋須填 ml）';
+        } else {
+          els.mlInput.placeholder = '輸入奶量';
+          els.quickInputHint.textContent = '揀好或打入 ml 數，一撳即自動記低日期及時間';
+        }
+      }
+
+      function syncPresetHighlight() {
+        const val = els.mlInput.value.trim();
+        els.presetBtns.forEach(function (btn) {
+          btn.classList.toggle('selected', val !== '' && btn.getAttribute('data-ml') === val);
+        });
+      }
+
+      /**
+       * 更新頂部 4 格統計面板
+       */
+      function renderStats() {
+        const today = getTodayStr();
+        const yesterday = getDateOffsetStr(1);
+
+        // 1. 距離上次餵奶（取最新一筆不高於現在或最新一筆）
+        const sortedDesc = sortRecordsDesc(records);
+        const nowMs = Date.now();
+        const latestPast = sortedDesc.find(function (r) {
+          return getRecordTimestamp(r) <= nowMs + 60000;
+        }) || sortedDesc[0];
+
+        if (!latestPast) {
+          els.statSinceLast.textContent = '未有記錄';
+          els.statLastTime.textContent = '餵完即入自動計時';
+        } else {
+          const diffMins = Math.floor((nowMs - getRecordTimestamp(latestPast)) / 60000);
+          if (diffMins < 0) {
+            els.statSinceLast.textContent = '剛記錄';
+          } else if (diffMins < 1) {
+            els.statSinceLast.textContent = '剛剛';
+          } else {
+            els.statSinceLast.textContent = `${formatDurationShort(diffMins)}前`;
+          }
+          const dayNote = latestPast.date === today ? '' : `${latestPast.date.slice(5)} `;
+          const mlText = latestPast.ml > 0 ? `${latestPast.ml}ml` : latestPast.type;
+          els.statLastTime.textContent = `上次 ${dayNote}${latestPast.time}（${mlText}）`;
+        }
+
+        // 2 & 3 & 4. 今日與昨日統計
+        const todayRecs = records.filter(function (r) { return r.date === today; });
+        const yesterdayRecs = records.filter(function (r) { return r.date === yesterday; });
+
+        const todayTotalMl = todayRecs.reduce(function (s, r) { return s + (Number(r.ml) || 0); }, 0);
+        const todayCount = todayRecs.length;
+        const todayBottleRecs = todayRecs.filter(function (r) { return Number(r.ml) > 0; });
+        const todayAvg = todayBottleRecs.length > 0
+          ? Math.round(todayTotalMl / todayBottleRecs.length)
+          : 0;
+
+        const yesterdayTotalMl = yesterdayRecs.reduce(function (s, r) { return s + (Number(r.ml) || 0); }, 0);
+
+        els.statTodayMl.textContent = String(todayTotalMl);
+        els.statTodayCount.textContent = String(todayCount);
+        els.statTodayAvg.textContent = String(todayAvg);
+        els.statYesterdaySub.textContent = `昨日總計：${yesterdayTotalMl} ml`;
+
+        const directCount = todayRecs.filter(function (r) { return r.type === '親餵' && Number(r.ml) === 0; }).length;
+        els.statTodayCountSub.textContent = directCount > 0
+          ? `瓶餵 ${todayCount - directCount} 次・親餵 ${directCount} 次`
+          : (todayCount > 0 ? '全部為量度 ml 記錄' : '未有今日記錄');
+      }
+
+      function getTypeBadgeClass(type) {
+        if (type === '母乳瓶餵') return 'type-breast';
+        if (type === '混合') return 'type-mixed';
+        if (type === '親餵') return 'type-direct';
+        return 'type-formula';
+      }
+
+      /**
+       * 渲染按日期分組的記錄清單
+       */
+      function renderRecordsList() {
+        const filtered = filterRecordsByRange(activeFilter);
+        const gapMap = computeGapMap(records);
+
+        if (filtered.length === 0) {
+          const filterText = activeFilter === 'today' ? '今日暫時未有食奶記錄' : '暫時未有食奶記錄';
+          els.recordsListContainer.innerHTML = `
+            <div class="empty-state">
+              <div class="empty-emoji" aria-hidden="true">🍼</div>
+              <div class="empty-title">${filterText}</div>
+              <div class="empty-desc">餵完奶直接喺上面撳奶量按鈕再撳「立即記錄」，就會自動記低時間！</div>
+            </div>
+          `;
+          return;
+        }
+
+        // 按日期分組（維持由新到舊）
+        const groupsMap = new Map();
+        filtered.forEach(function (rec) {
+          if (!groupsMap.has(rec.date)) {
+            groupsMap.set(rec.date, []);
+          }
+          groupsMap.get(rec.date).push(rec);
+        });
+
+        let html = '';
+        groupsMap.forEach(function (dayRecs, dateStr) {
+          const dayMl = dayRecs.reduce(function (s, r) { return s + (Number(r.ml) || 0); }, 0);
+          const dayCount = dayRecs.length;
+
+          const itemsHtml = dayRecs.map(function (rec) {
+            const gapMins = gapMap.get(rec.id);
+            const gapHtml = gapMins !== null && gapMins !== undefined
+              ? `<span class="record-gap">隔 ${escapeHtml(formatDurationShort(gapMins))}</span>`
+              : `<span class="record-gap">首筆記錄</span>`;
+
+            const isPureDirect = rec.type === '親餵' && Number(rec.ml) === 0;
+            const mlHtml = isPureDirect
+              ? `<span class="record-ml direct-feed">親餵</span>`
+              : `<span class="record-ml num">${Number(rec.ml)} ml</span>`;
+
+            const noteHtml = rec.note
+              ? `<div class="record-note">${escapeHtml(rec.note)}</div>`
+              : '';
+
+            return `
+              <div class="record-item">
+                <div class="record-left">
+                  <div class="record-time-col">
+                    <span class="record-time num">${escapeHtml(rec.time)}</span>
+                    ${gapHtml}
+                  </div>
+                  <div class="record-info-col">
+                    <div class="record-main-line">
+                      ${mlHtml}
+                      <span class="type-badge ${getTypeBadgeClass(rec.type)}">${escapeHtml(rec.type || '配方奶')}</span>
+                    </div>
+                    ${noteHtml}
+                  </div>
+                </div>
+                <div class="record-actions">
+                  <button type="button" class="icon-action-btn" data-edit-id="${escapeHtml(rec.id)}" title="編輯記錄" aria-label="編輯記錄">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M12 20h9"></path>
+                      <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+                    </svg>
+                  </button>
+                  <button type="button" class="icon-action-btn del" data-delete-id="${escapeHtml(rec.id)}" title="刪除記錄" aria-label="刪除記錄">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="3 6 5 6 21 6"></polyline>
+                      <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                      <path d="M10 11v6"></path>
+                      <path d="M14 11v6"></path>
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            `;
+          }).join('');
+
+          html += `
+            <div class="day-group">
+              <div class="day-header">
+                <span class="day-title">${escapeHtml(formatDateHeading(dateStr))}</span>
+                <span class="day-subtotal num">共 ${dayCount} 次｜${dayMl} ml</span>
+              </div>
+              <div>${itemsHtml}</div>
+            </div>
+          `;
+        });
+
+        els.recordsListContainer.innerHTML = html;
+      }
+
+      function renderAll() {
+        renderStats();
+        renderRecordsList();
+      }
+
+      /* ========================================================================
+         Toast 提示系統（支援 5 秒刪除復原）
+         ======================================================================== */
+      function showToast(message, type, undoCallback) {
+        const toast = document.createElement('div');
+        toast.className = 'toast' + (type ? ` toast-${type}` : '');
+
+        const span = document.createElement('span');
+        span.textContent = message;
+        toast.appendChild(span);
+
+        if (typeof undoCallback === 'function') {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'toast-undo';
+          btn.textContent = '點此復原';
+          btn.addEventListener('click', function () {
+            undoCallback();
+            toast.remove();
+          });
+          toast.appendChild(btn);
+        }
+
+        els.toastContainer.appendChild(toast);
+        const ttl = typeof undoCallback === 'function' ? 5000 : 2600;
+        setTimeout(function () {
+          if (toast.parentNode) toast.remove();
+        }, ttl);
+      }
+
+      /* ========================================================================
+         新增、編輯、刪除記錄操作
+         ======================================================================== */
+      function handleQuickSubmit(event) {
+        event.preventDefault();
+        const rawMl = els.mlInput.value.trim();
+        const type = prefs.lastType || '配方奶';
+        const note = els.noteInput.value.trim();
+
+        let mlNum = 0;
+        if (rawMl === '') {
+          if (type === '親餵') {
+            mlNum = 0;
+          } else {
+            showToast('請先輸入或點選食奶量（ml）', 'error');
+            els.mlInput.focus();
+            return;
+          }
+        } else {
+          mlNum = Math.round(Number(rawMl));
+          if (!Number.isFinite(mlNum) || mlNum < 0 || mlNum > 500) {
+            showToast('請輸入合理嘅奶量（0 - 500 ml）', 'error');
+            els.mlInput.focus();
+            return;
+          }
+          if (mlNum === 0 && type !== '親餵') {
+            showToast('奶量為 0 時，請選擇「親餵」或輸入正確 ml', 'error');
+            els.mlInput.focus();
+            return;
+          }
+        }
+
+        const now = new Date();
+        const newRec = {
+          id: generateId(),
+          date: formatDateLocal(now),
+          time: formatTimeLocal(now),
+          ml: mlNum,
+          type: type,
+          note: note,
+          createdAt: Date.now()
+        };
+
+        records.push(newRec);
+        saveRecords();
+
+        // 清空輸入欄，方便下次單手快速輸入
+        els.mlInput.value = '';
+        els.noteInput.value = '';
+        syncPresetHighlight();
+        els.mlInput.blur();
+
+        renderAll();
+
+        const desc = (type === '親餵' && mlNum === 0)
+          ? `已記錄 ${newRec.time} 親餵`
+          : `已記錄 ${newRec.time}・${mlNum} ml（${type}）`;
+        showToast(desc, 'success');
+      }
+
+      function openEditModal(recId) {
+        if (recId) {
+          const target = records.find(function (r) { return r.id === recId; });
+          if (!target) return;
+          editingRecordId = recId;
+          els.editModalTitle.textContent = '編輯食奶記錄';
+          els.editDate.value = target.date;
+          els.editTime.value = target.time;
+          els.editMl.value = String(target.ml);
+          els.editType.value = MILK_TYPES.includes(target.type) ? target.type : '配方奶';
+          els.editNote.value = target.note || '';
+        } else {
+          const now = new Date();
+          editingRecordId = null;
+          els.editModalTitle.textContent = '補錄舊食奶記錄';
+          els.editDate.value = formatDateLocal(now);
+          els.editTime.value = formatTimeLocal(now);
+          els.editMl.value = '';
+          els.editType.value = prefs.lastType || '配方奶';
+          els.editNote.value = '';
+        }
+        els.editModal.classList.add('open');
+      }
+
+      function closeEditModal() {
+        els.editModal.classList.remove('open');
+        editingRecordId = null;
+      }
+
+      function handleEditSave(event) {
+        event.preventDefault();
+        const dateVal = els.editDate.value.trim();
+        const timeVal = els.editTime.value.trim();
+        const typeVal = els.editType.value;
+        const noteVal = els.editNote.value.trim();
+        const rawMl = els.editMl.value.trim();
+
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dateVal) || !/^\d{2}:\d{2}$/.test(timeVal)) {
+          showToast('請填寫正確日期及時間', 'error');
+          return;
+        }
+
+        let mlNum = rawMl === '' ? 0 : Math.round(Number(rawMl));
+        if (!Number.isFinite(mlNum) || mlNum < 0 || mlNum > 500) {
+          showToast('奶量須介乎 0 - 500 ml', 'error');
+          return;
+        }
+        if (mlNum === 0 && typeVal !== '親餵') {
+          showToast('非親餵記錄奶量須大於 0 ml', 'error');
+          return;
+        }
+
+        if (editingRecordId) {
+          const idx = records.findIndex(function (r) { return r.id === editingRecordId; });
+          if (idx !== -1) {
+            records[idx] = {
+              id: records[idx].id,
+              date: dateVal,
+              time: timeVal,
+              ml: mlNum,
+              type: typeVal,
+              note: noteVal,
+              createdAt: records[idx].createdAt || Date.now()
+            };
+          }
+          showToast('已更新記錄', 'success');
+        } else {
+          records.push({
+            id: generateId(),
+            date: dateVal,
+            time: timeVal,
+            ml: mlNum,
+            type: typeVal,
+            note: noteVal,
+            createdAt: Date.now()
+          });
+          showToast('已補錄食奶記錄', 'success');
+        }
+
+        saveRecords();
+        closeEditModal();
+        renderAll();
+      }
+
+      function handleDeleteRecord(recId) {
+        const idx = records.findIndex(function (r) { return r.id === recId; });
+        if (idx === -1) return;
+
+        lastDeletedRecord = records[idx];
+        records.splice(idx, 1);
+        saveRecords();
+        renderAll();
+
+        showToast('已刪除記錄', '', function () {
+          if (lastDeletedRecord) {
+            records.push(lastDeletedRecord);
+            lastDeletedRecord = null;
+            saveRecords();
+            renderAll();
+            showToast('已復原食奶記錄', 'success');
+          }
+        });
+      }
+
+      /* ========================================================================
+         多方式離線分享功能（文字、離線 Canvas PNG、CSV、JSON 家人同步）
+         ======================================================================== */
+      function getScopeLabel(scope) {
+        if (scope === 'today') return '今日';
+        if (scope === '3days') return '最近 3 日';
+        return '全部記錄';
+      }
+
+      /**
+       * 產生工整純文字時間表（供 WhatsApp / Signal / 家庭群組即睇）
+       */
+      function buildShareText(scopedRecs) {
+        if (scopedRecs.length === 0) {
+          return `🍼 BB 食奶時間表（${getScopeLabel(shareScope)}）\n暫時未有食奶記錄。`;
+        }
+
+        const gapMap = computeGapMap(records);
+        const totalMl = scopedRecs.reduce(function (s, r) { return s + (Number(r.ml) || 0); }, 0);
+
+        const lines = [];
+        lines.push(`🍼 BB 食奶時間表（${getScopeLabel(shareScope)}）`);
+        lines.push(`總計：${scopedRecs.length} 次｜共 ${totalMl} ml`);
+
+        // 按日期分組（由新到舊，日內由早到晚方便閱讀時間線）
+        const groups = new Map();
+        scopedRecs.forEach(function (r) {
+          if (!groups.has(r.date)) groups.set(r.date, []);
+          groups.get(r.date).push(r);
+        });
+
+        groups.forEach(function (dayList, dateStr) {
+          const dayMl = dayList.reduce(function (s, r) { return s + (Number(r.ml) || 0); }, 0);
+          lines.push('');
+          lines.push(`📅 ${formatDateHeading(dateStr)}（${dayList.length} 次｜${dayMl} ml）`);
+
+          // 日內依時間順序列出，讓伴侶／醫生順時間看最易明白
+          const ascDay = dayList.slice().sort(function (a, b) {
+            return getRecordTimestamp(a) - getRecordTimestamp(b);
+          });
+
+          ascDay.forEach(function (r) {
+            const gap = gapMap.get(r.id);
+            const gapPart = (gap !== null && gap !== undefined) ? ` [隔${formatDurationShort(gap)}]` : '';
+            const mlPart = (r.type === '親餵' && Number(r.ml) === 0) ? '親餵' : `${r.ml}ml ${r.type}`;
+            const notePart = r.note ? `（${r.note}）` : '';
+            lines.push(`• ${r.time}｜${mlPart}${gapPart}${notePart}`);
+          });
+        });
+
+        return lines.join('\n');
+      }
+
+      /**
+       * Canvas 圓角矩形輔助函式（兼容所有手機瀏覽器）
+       */
+      function drawRoundRect(ctx, x, y, w, h, r) {
+        const radius = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + radius, y);
+        ctx.arcTo(x + w, y, x + w, y + h, radius);
+        ctx.arcTo(x + w, y + h, x, y + h, radius);
+        ctx.arcTo(x, y + h, x, y, radius);
+        ctx.arcTo(x, y, x + w, y, radius);
+        ctx.closePath();
+      }
+
+      /**
+       * 文字截斷輔助函式（防止過長備註超出圖片卡片邊界）
+       */
+      function fitText(ctx, text, maxWidth) {
+        if (ctx.measureText(text).width <= maxWidth) return text;
+        let s = text;
+        while (s.length > 1 && ctx.measureText(s + '…').width > maxWidth) {
+          s = s.slice(0, -1);
+        }
+        return s + '…';
+      }
+
+      /**
+       * 100% 離線使用 HTML5 Canvas 繪製高解析度食奶時間表 PNG 圖片
+       */
+      function renderShareCanvasImage(scopedRecs) {
+        const canvas = els.exportCanvas;
+        const ctx = canvas.getContext('2d');
+        const gapMap = computeGapMap(records);
+
+        const W = 750;
+        const SCALE = 2; // 2x Retina 清晰度
+        const PAD = 32;
+        const CONTENT_W = W - PAD * 2;
+        const MAX_ITEMS_ON_IMAGE = 60;
+
+        // 限制單張長圖筆數以免部分舊手機超出 Canvas 高度上限
+        const displayRecs = scopedRecs.slice(0, MAX_ITEMS_ON_IMAGE);
+        const omittedCount = scopedRecs.length - displayRecs.length;
+
+        // 按日期分組（由新到舊，日內由早到晚）
+        const groups = [];
+        const map = new Map();
+        displayRecs.forEach(function (r) {
+          if (!map.has(r.date)) {
+            const arr = [];
+            map.set(r.date, arr);
+            groups.push({ date: r.date, items: arr });
+          }
+          map.get(r.date).push(r);
+        });
+        groups.forEach(function (g) {
+          g.items.sort(function (a, b) {
+            return getRecordTimestamp(a) - getRecordTimestamp(b);
+          });
+        });
+
+        // 預先計算總高度
+        const HEADER_H = 148;
+        const SUMMARY_H = 88;
+        let bodyH = 24;
+
+        if (groups.length === 0) {
+          bodyH += 120;
+        } else {
+          groups.forEach(function (g) {
+            bodyH += 50; // 日期標頭列
+            g.items.forEach(function (item) {
+              bodyH += item.note ? 76 : 56;
+            });
+            bodyH += 18; // 組距
+          });
+        }
+        if (omittedCount > 0) bodyH += 42;
+        const FOOTER_H = 56;
+
+        const H = HEADER_H + SUMMARY_H + bodyH + FOOTER_H;
+
+        canvas.width = W * SCALE;
+        canvas.height = H * SCALE;
+        ctx.scale(SCALE, SCALE);
+
+        const fontSans = '-apple-system, BlinkMacSystemFont, "PingFang HK", "Microsoft JhengHei", sans-serif';
+        const fontMono = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+
+        // 1. 溫暖米白背景
+        ctx.fillStyle = '#faf7f2';
+        ctx.fillRect(0, 0, W, H);
+
+        // 2. 頂部漸層橫幅
+        const grad = ctx.createLinearGradient(0, 0, W, HEADER_H);
+        grad.addColorStop(0, '#f59e0b');
+        grad.addColorStop(1, '#d97706');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, W, HEADER_H);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `800 34px ${fontSans}`;
+        ctx.fillText('🍼 BB 食奶時間表', PAD, 64);
+
+        const now = new Date();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+        ctx.font = `600 20px ${fontSans}`;
+        ctx.fillText(`範圍：${getScopeLabel(shareScope)}　｜　製表時間：${formatDateLocal(now)} ${formatTimeLocal(now)}`, PAD, 108);
+
+        // 3. 總計卡片
+        const totalMl = scopedRecs.reduce(function (s, r) { return s + (Number(r.ml) || 0); }, 0);
+        const bottleRecs = scopedRecs.filter(function (r) { return Number(r.ml) > 0; });
+        const avgMl = bottleRecs.length > 0 ? Math.round(totalMl / bottleRecs.length) : 0;
+
+        let y = HEADER_H + 18;
+        drawRoundRect(ctx, PAD, y, CONTENT_W, 74, 16);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.strokeStyle = '#ebe3d7';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        const colW = CONTENT_W / 3;
+        const summaryCols = [
+          { label: '總次數', val: `${scopedRecs.length} 次`, color: '#1f2937' },
+          { label: '總奶量', val: `${totalMl} ml`, color: '#b45309' },
+          { label: '平均每次', val: `${avgMl} ml`, color: '#0369a1' }
+        ];
+
+        summaryCols.forEach(function (col, idx) {
+          const cx = PAD + colW * idx + colW / 2;
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#6b7280';
+          ctx.font = `700 16px ${fontSans}`;
+          ctx.fillText(col.label, cx, y + 28);
+
+          ctx.fillStyle = col.color;
+          ctx.font = `800 26px ${fontMono}`;
+          ctx.fillText(col.val, cx, y + 58);
+
+          if (idx > 0) {
+            ctx.beginPath();
+            ctx.moveTo(PAD + colW * idx, y + 16);
+            ctx.lineTo(PAD + colW * idx, y + 58);
+            ctx.strokeStyle = '#ebe3d7';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+          }
+        });
+        ctx.textAlign = 'left';
+
+        y += 96;
+
+        // 4. 每日記錄明細
+        if (groups.length === 0) {
+          drawRoundRect(ctx, PAD, y, CONTENT_W, 96, 16);
+          ctx.fillStyle = '#ffffff';
+          ctx.fill();
+          ctx.fillStyle = '#6b7280';
+          ctx.font = `700 22px ${fontSans}`;
+          ctx.textAlign = 'center';
+          ctx.fillText('所選範圍內暫時未有食奶記錄', W / 2, y + 56);
+          ctx.textAlign = 'left';
+          y += 116;
+        } else {
+          groups.forEach(function (g) {
+            const dayMl = g.items.reduce(function (s, r) { return s + (Number(r.ml) || 0); }, 0);
+            const cardH = 48 + g.items.reduce(function (acc, item) { return acc + (item.note ? 76 : 56); }, 0);
+
+            // 白色日期卡片外框
+            drawRoundRect(ctx, PAD, y, CONTENT_W, cardH, 16);
+            ctx.fillStyle = '#ffffff';
+            ctx.fill();
+            ctx.strokeStyle = '#ebe3d7';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            // 日期頂列底色
+            ctx.save();
+            drawRoundRect(ctx, PAD, y, CONTENT_W, cardH, 16);
+            ctx.clip();
+            ctx.fillStyle = '#f5f0e8';
+            ctx.fillRect(PAD, y, CONTENT_W, 48);
+            ctx.restore();
+
+            ctx.fillStyle = '#1f2937';
+            ctx.font = `800 20px ${fontSans}`;
+            ctx.fillText(`📅 ${formatDateHeading(g.date)}`, PAD + 18, y + 31);
+
+            ctx.textAlign = 'right';
+            ctx.fillStyle = '#b45309';
+            ctx.font = `800 19px ${fontMono}`;
+            ctx.fillText(`共 ${g.items.length} 次｜${dayMl} ml`, PAD + CONTENT_W - 18, y + 31);
+            ctx.textAlign = 'left';
+
+            let rowY = y + 48;
+
+            g.items.forEach(function (item, i) {
+              const rowH = item.note ? 76 : 56;
+              if (i > 0) {
+                ctx.beginPath();
+                ctx.moveTo(PAD + 16, rowY);
+                ctx.lineTo(PAD + CONTENT_W - 16, rowY);
+                ctx.strokeStyle = '#f1ece4';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+              }
+
+              // 時間
+              ctx.fillStyle = '#111827';
+              ctx.font = `800 23px ${fontMono}`;
+              ctx.fillText(item.time, PAD + 18, rowY + 34);
+
+              // 奶量
+              const isPureDirect = item.type === '親餵' && Number(item.ml) === 0;
+              ctx.fillStyle = isPureDirect ? '#be123c' : '#b45309';
+              ctx.font = isPureDirect ? `800 22px ${fontSans}` : `800 24px ${fontMono}`;
+              ctx.fillText(isPureDirect ? '親餵' : `${item.ml} ml`, PAD + 130, rowY + 34);
+
+              // 奶類標籤
+              const typeText = item.type || '配方奶';
+              ctx.font = `700 16px ${fontSans}`;
+              const badgeW = ctx.measureText(typeText).width + 20;
+              drawRoundRect(ctx, PAD + 258, rowY + 13, badgeW, 28, 14);
+              ctx.fillStyle = item.type === '母乳瓶餵' ? '#ecfdf5' : (item.type === '親餵' ? '#fff1f2' : '#f0f9ff');
+              ctx.fill();
+              ctx.fillStyle = item.type === '母乳瓶餵' ? '#047857' : (item.type === '親餵' ? '#be123c' : '#0369a1');
+              ctx.fillText(typeText, PAD + 268, rowY + 32);
+
+              // 餐距（靠右）
+              const gap = gapMap.get(item.id);
+              if (gap !== null && gap !== undefined) {
+                ctx.textAlign = 'right';
+                ctx.fillStyle = '#6b7280';
+                ctx.font = `600 17px ${fontSans}`;
+                ctx.fillText(`隔 ${formatDurationShort(gap)}`, PAD + CONTENT_W - 18, rowY + 33);
+                ctx.textAlign = 'left';
+              }
+
+              // 備註
+              if (item.note) {
+                ctx.fillStyle = '#4b5563';
+                ctx.font = `500 17px ${fontSans}`;
+                const clipped = fitText(ctx, `備註：${item.note}`, CONTENT_W - 36);
+                ctx.fillText(clipped, PAD + 18, rowY + 62);
+              }
+
+              rowY += rowH;
+            });
+
+            y += cardH + 18;
+          });
+        }
+
+        if (omittedCount > 0) {
+          ctx.fillStyle = '#6b7280';
+          ctx.font = `600 17px ${fontSans}`;
+          ctx.textAlign = 'center';
+          ctx.fillText(`（圖片僅顯示最新 ${MAX_ITEMS_ON_IMAGE} 筆，其餘 ${omittedCount} 筆請以文字或 CSV 匯出）`, W / 2, y + 18);
+          ctx.textAlign = 'left';
+          y += 38;
+        }
+
+        // 5. 底部頁尾
+        ctx.fillStyle = '#9ca3af';
+        ctx.font = `600 16px ${fontSans}`;
+        ctx.textAlign = 'center';
+        ctx.fillText('BB 食奶記錄表・100% 本機離線生成', W / 2, H - 22);
+        ctx.textAlign = 'left';
+
+        // 輸出預覽圖及 Blob
+        latestPngDataUrl = canvas.toDataURL('image/png');
+        els.cardPreviewImg.src = latestPngDataUrl;
+
+        if (canvas.toBlob) {
+          canvas.toBlob(function (blob) {
+            latestPngBlob = blob;
+            updateNativeImageShareSupport();
+          }, 'image/png');
+        }
+      }
+
+      function updateNativeImageShareSupport() {
+        let canShareFile = false;
+        try {
+          if (latestPngBlob && navigator.canShare && typeof File !== 'undefined') {
+            const testFile = new File([latestPngBlob], 'baby_milk_log.png', { type: 'image/png' });
+            canShareFile = navigator.canShare({ files: [testFile] });
+          }
+        } catch (err) {
+          canShareFile = false;
+        }
+        els.nativeShareImgBtn.style.display = canShareFile ? 'inline-flex' : 'none';
+      }
+
+      function updateShareModalContent() {
+        const scopedRecs = filterRecordsByRange(shareScope);
+
+        // 更新文字預覽
+        els.shareTextPreview.value = buildShareText(scopedRecs);
+        els.nativeShareTextBtn.style.display = typeof navigator.share === 'function' ? 'inline-flex' : 'none';
+
+        // 更新 CSV 摘要提示
+        els.csvSummaryInfo.textContent = `目前所選範圍（${getScopeLabel(shareScope)}）共有 ${scopedRecs.length} 筆記錄。匯出嘅 CSV 檔案已內置 UTF-8 BOM 編碼，用 Excel 或 Numbers 開啟繁體中文保證無亂碼。`;
+        els.downloadCsvBtn.disabled = scopedRecs.length === 0;
+
+        // 若正處於圖片分頁則繪製離線 PNG
+        if (shareTab === 'image') {
+          renderShareCanvasImage(scopedRecs);
+        }
+      }
+
+      function openShareModal() {
+        els.shareModal.classList.add('open');
+        updateShareModalContent();
+      }
+
+      function closeShareModal() {
+        els.shareModal.classList.remove('open');
+      }
+
+      /**
+       * 匯出 CSV 檔案（帶 UTF-8 BOM）
+       */
+      function handleDownloadCsv() {
+        const scopedRecs = filterRecordsByRange(shareScope);
+        if (scopedRecs.length === 0) {
+          showToast('所選範圍內未有記錄可匯出', 'error');
+          return;
+        }
+        const gapMap = computeGapMap(records);
+
+        function csvCell(val) {
+          const s = String(val === null || val === undefined ? '' : val);
+          return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+        }
+
+        const rows = [['日期', '時間', '奶量(ml)', '奶類', '距上一餐', '備註'].map(csvCell).join(',')];
+        scopedRecs.forEach(function (r) {
+          const gap = gapMap.get(r.id);
+          const gapStr = (gap !== null && gap !== undefined) ? formatDurationShort(gap) : '';
+          rows.push([
+            r.date,
+            r.time,
+            r.ml,
+            r.type || '配方奶',
+            gapStr,
+            r.note || ''
+          ].map(csvCell).join(','));
+        });
+
+        const csvContent = '\uFEFF' + rows.join('\r\n');
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        triggerBlobDownload(blob, `BB食奶記錄_${getTodayStr().replace(/-/g, '')}.csv`);
+        showToast('已匯出 CSV 檔案', 'success');
+      }
+
+      /**
+       * 下載離線 PNG 時間表圖片
+       */
+      function handleDownloadPng() {
+        const fileName = `BB食奶時間表_${getTodayStr().replace(/-/g, '')}.png`;
+        if (latestPngBlob) {
+          triggerBlobDownload(latestPngBlob, fileName);
+          showToast('已下載食奶時間表圖片', 'success');
+        } else if (latestPngDataUrl) {
+          const link = document.createElement('a');
+          link.href = latestPngDataUrl;
+          link.download = fileName;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          showToast('已下載食奶時間表圖片', 'success');
+        }
+      }
+
+      /**
+       * 呼叫手機原生系統分享圖片
+       */
+      function handleNativeShareImg() {
+        if (!latestPngBlob || !navigator.share) return;
+        const fileName = `BB食奶時間表_${getTodayStr().replace(/-/g, '')}.png`;
+        const file = new File([latestPngBlob], fileName, { type: 'image/png' });
+        navigator.share({
+          title: 'BB 食奶時間表',
+          files: [file]
+        }).catch(function () {
+          // 使用者取消分享不需報錯
+        });
+      }
+
+      /**
+       * 家人離線同步：產生 JSON 備份結構
+       */
+      function buildSyncPayloadString() {
+        const scopedRecs = filterRecordsByRange(shareScope);
+        return JSON.stringify({
+          app: 'hk_baby_milk_log',
+          version: 1,
+          exportedAt: new Date().toISOString(),
+          records: scopedRecs
+        });
+      }
+
+      function handleExportJson() {
+        const jsonStr = buildSyncPayloadString();
+        const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8;' });
+        triggerBlobDownload(blob, `BB食奶同步檔_${getTodayStr().replace(/-/g, '')}.json`);
+        showToast('已匯出同步檔 (.json)', 'success');
+      }
+
+      function handleCopySyncCode() {
+        const jsonStr = buildSyncPayloadString();
+        if (copyTextToClipboard(jsonStr)) {
+          showToast('已複製同步碼，可直接傳俾家人貼上合併', 'success');
+        } else {
+          showToast('複製失敗，請改用匯出 .json 檔案', 'error');
+        }
+      }
+
+      /**
+       * 合併匯入的 JSON 記錄並自動去重（依 ID 及日期時間奶量指紋）
+       */
+      function mergeImportedText(rawText) {
+        const trimmed = String(rawText || '').trim();
+        if (!trimmed) {
+          showToast('請先貼上同步碼或選擇 .json 檔案', 'error');
+          return;
+        }
+
+        let parsed;
+        try {
+          parsed = JSON.parse(trimmed);
+        } catch (err) {
+          showToast('同步碼或檔案格式不正確，請確認內容完整', 'error');
+          return;
+        }
+
+        const incomingList = Array.isArray(parsed)
+          ? parsed
+          : (parsed && Array.isArray(parsed.records) ? parsed.records : null);
+
+        if (!incomingList) {
+          showToast('檔案內找不到有效的食奶記錄', 'error');
+          return;
+        }
+
+        const existingIds = new Set(records.map(function (r) { return r.id; }));
+        const existingFingerprints = new Set(records.map(function (r) {
+          return `${r.date}|${r.time}|${Number(r.ml)}|${r.type || '配方奶'}|${(r.note || '').trim()}`;
+        }));
+
+        let addedCount = 0;
+        let skippedCount = 0;
+
+        incomingList.forEach(function (item) {
+          if (!isValidRecord(item)) return;
+          const cleanRec = {
+            id: (typeof item.id === 'string' && item.id.trim()) ? item.id.trim() : generateId(),
+            date: String(item.date),
+            time: String(item.time),
+            ml: Math.round(Number(item.ml)),
+            type: MILK_TYPES.includes(item.type) ? item.type : '配方奶',
+            note: String(item.note || '').trim().slice(0, 80),
+            createdAt: Number(item.createdAt) || Date.now()
+          };
+
+          const fp = `${cleanRec.date}|${cleanRec.time}|${cleanRec.ml}|${cleanRec.type}|${cleanRec.note}`;
+          if (existingIds.has(cleanRec.id) || existingFingerprints.has(fp)) {
+            skippedCount += 1;
+            return;
+          }
+
+          existingIds.add(cleanRec.id);
+          existingFingerprints.add(fp);
+          records.push(cleanRec);
+          addedCount += 1;
+        });
+
+        if (addedCount > 0) {
+          saveRecords();
+          renderAll();
+          updateShareModalContent();
+          els.syncCodeTextarea.value = '';
+          showToast(`成功合併 ${addedCount} 筆新記錄（略過 ${skippedCount} 筆重複）`, 'success');
+        } else if (skippedCount > 0) {
+          showToast(`全部 ${skippedCount} 筆記錄已經存在，毋須重複加入`);
+        } else {
+          showToast('未發現可匯入的有效記錄', 'error');
+        }
+      }
+
+      function triggerBlobDownload(blob, fileName) {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = fileName;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(function () {
+          URL.revokeObjectURL(url);
+        }, 1200);
+      }
+
+      /* ========================================================================
+         事件綁定與定時刷新
+         ======================================================================== */
+      function bindEvents() {
+        // 夜間護眼模式切換
+        els.nightModeBtn.addEventListener('click', function () {
+          prefs.nightMode = !prefs.nightMode;
+          savePrefs();
+          applyNightMode();
+          showToast(prefs.nightMode ? '已開啟夜間護眼模式' : '已切換回日間模式');
+        });
+
+        // 奶量快捷鍵
+        els.presetBtns.forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            els.mlInput.value = btn.getAttribute('data-ml');
+            syncPresetHighlight();
+          });
+        });
+
+        // -10 / +10 微調
+        els.minus10Btn.addEventListener('click', function () {
+          const cur = Math.round(Number(els.mlInput.value) || 0);
+          els.mlInput.value = String(Math.max(0, cur - 10));
+          syncPresetHighlight();
+        });
+
+        els.plus10Btn.addEventListener('click', function () {
+          const cur = Math.round(Number(els.mlInput.value) || 0);
+          els.mlInput.value = String(Math.min(500, cur + 10));
+          syncPresetHighlight();
+        });
+
+        els.mlInput.addEventListener('input', syncPresetHighlight);
+
+        // 奶類切換
+        els.typeChips.forEach(function (chip) {
+          chip.addEventListener('click', function () {
+            prefs.lastType = chip.getAttribute('data-type');
+            savePrefs();
+            applySelectedMilkTypeUI();
+          });
+        });
+
+        // 極速提交
+        els.quickLogForm.addEventListener('submit', handleQuickSubmit);
+
+        // 清單篩選
+        els.filterPills.forEach(function (pill) {
+          pill.addEventListener('click', function () {
+            activeFilter = pill.getAttribute('data-filter');
+            els.filterPills.forEach(function (p) {
+              const on = p === pill;
+              p.classList.toggle('active', on);
+              p.setAttribute('aria-selected', on ? 'true' : 'false');
+            });
+            renderRecordsList();
+          });
+        });
+
+        // 補錄舊記錄
+        els.addBackfillBtn.addEventListener('click', function () {
+          openEditModal(null);
+        });
+
+        // 清單內編輯／刪除（事件委派）
+        els.recordsListContainer.addEventListener('click', function (event) {
+          const editBtn = event.target.closest('[data-edit-id]');
+          if (editBtn) {
+            openEditModal(editBtn.getAttribute('data-edit-id'));
+            return;
+          }
+          const delBtn = event.target.closest('[data-delete-id]');
+          if (delBtn) {
+            handleDeleteRecord(delBtn.getAttribute('data-delete-id'));
+          }
+        });
+
+        // 編輯彈窗事件
+        els.editForm.addEventListener('submit', handleEditSave);
+        els.closeEditModalBtn.addEventListener('click', closeEditModal);
+        els.cancelEditBtn.addEventListener('click', closeEditModal);
+        els.editModal.addEventListener('click', function (e) {
+          if (e.target === els.editModal) closeEditModal();
+        });
+
+        // 開啟／關閉分享面板
+        els.openShareBtn.addEventListener('click', openShareModal);
+        els.bottomShareBtn.addEventListener('click', openShareModal);
+        els.closeShareModalBtn.addEventListener('click', closeShareModal);
+        els.shareModal.addEventListener('click', function (e) {
+          if (e.target === els.shareModal) closeShareModal();
+        });
+
+        // 分享範圍切換
+        els.scopeBtns.forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            shareScope = btn.getAttribute('data-scope');
+            els.scopeBtns.forEach(function (b) {
+              b.classList.toggle('active', b === btn);
+            });
+            updateShareModalContent();
+          });
+        });
+
+        // 分享方式分頁切換
+        els.shareTabs.forEach(function (tab) {
+          tab.addEventListener('click', function () {
+            shareTab = tab.getAttribute('data-share-tab');
+            els.shareTabs.forEach(function (t) {
+              t.classList.toggle('active', t === tab);
+            });
+            els.sharePaneText.classList.toggle('active', shareTab === 'text');
+            els.sharePaneImage.classList.toggle('active', shareTab === 'image');
+            els.sharePaneCsv.classList.toggle('active', shareTab === 'csv');
+            els.sharePaneSync.classList.toggle('active', shareTab === 'sync');
+            updateShareModalContent();
+          });
+        });
+
+        // 分享操作按鈕
+        els.copyShareTextBtn.addEventListener('click', function () {
+          if (copyTextToClipboard(els.shareTextPreview.value)) {
+            showToast('已複製食奶時間表，可直接貼上 WhatsApp！', 'success');
+          } else {
+            showToast('複製失敗，請長按文字框手動複製', 'error');
+          }
+        });
+
+        els.nativeShareTextBtn.addEventListener('click', function () {
+          if (navigator.share) {
+            navigator.share({
+              title: 'BB 食奶時間表',
+              text: els.shareTextPreview.value
+            }).catch(function () {});
+          }
+        });
+
+        els.downloadPngBtn.addEventListener('click', handleDownloadPng);
+        els.nativeShareImgBtn.addEventListener('click', handleNativeShareImg);
+        els.downloadCsvBtn.addEventListener('click', handleDownloadCsv);
+
+        // 家人離線同步事件
+        els.exportJsonBtn.addEventListener('click', handleExportJson);
+        els.copySyncCodeBtn.addEventListener('click', handleCopySyncCode);
+
+        els.triggerImportFileBtn.addEventListener('click', function () {
+          els.importJsonFile.value = '';
+          els.importJsonFile.click();
+        });
+
+        els.importJsonFile.addEventListener('change', function (e) {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = function () {
+            mergeImportedText(reader.result);
+          };
+          reader.onerror = function () {
+            showToast('讀取檔案失敗，請重試', 'error');
+          };
+          reader.readAsText(file, 'utf-8');
+        });
+
+        els.mergeSyncCodeBtn.addEventListener('click', function () {
+          mergeImportedText(els.syncCodeTextarea.value);
+        });
+
+        // Esc 關閉彈窗
+        document.addEventListener('keydown', function (e) {
+          if (e.key === 'Escape') {
+            if (els.editModal.classList.contains('open')) closeEditModal();
+            if (els.shareModal.classList.contains('open')) closeShareModal();
+          }
+        });
+
+        // 手機解鎖返回畫面時立即更新時鐘與距離上次餵奶時間
+        document.addEventListener('visibilitychange', function () {
+          if (!document.hidden) {
+            updateLiveClock();
+            renderStats();
+          }
+        });
+      }
+
+      /* ========================================================================
+         啟動應用程式
+         ======================================================================== */
+      function init() {
+        loadData();
+        applyNightMode();
+        applySelectedMilkTypeUI();
+        updateLiveClock();
+        bindEvents();
+        renderAll();
+
+        // 每 30 秒自動刷新時間與「距離上次餵奶」
+        setInterval(function () {
+          updateLiveClock();
+          renderStats();
+        }, 30000);
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>
