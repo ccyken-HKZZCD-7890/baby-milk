@@ -1,0 +1,27 @@
+{
+  "id": "./",
+  "name": "初生嬰兒食奶記錄表",
+  "short_name": "BB食奶表",
+  "description": "專為新手爸媽設計嘅離線初生嬰兒食奶計時及記錄表",
+  "lang": "zh-Hant-HK",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fff7f0",
+  "theme_color": "#d97744",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
