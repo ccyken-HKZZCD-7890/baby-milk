@@ -1,0 +1,1228 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="同事 OT 計數機">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#f1f5f9">
+  <title>同事 OT 計數機（手機快計版）</title>
+  <style>
+    /* ==========================================================================
+       設計系統變數與基礎重設（100% 離線、零外部依賴、手機優先設計）
+       ========================================================================== */
+    :root {
+      --bg-page: #f1f5f9;
+      --bg-card: #ffffff;
+      --bg-subtle: #f8fafc;
+
+      --text-main: #0f172a;
+      --text-sub: #475569;
+      --text-muted: #94a3b8;
+
+      --border-light: #e2e8f0;
+      --border-mid: #cbd5e1;
+
+      /* 深藍主色調（操作區與選中狀態） */
+      --navy-50: #eff6ff;
+      --navy-100: #dbeafe;
+      --navy-200: #bfdbfe;
+      --navy-600: #1d4ed8;
+      --navy-700: #1e40af;
+
+      /* 翠綠結果色調（有效 OT > 0） */
+      --emerald-50: #ecfdf5;
+      --emerald-100: #d1fae5;
+      --emerald-200: #a7f3d0;
+      --emerald-600: #059669;
+      --emerald-700: #047857;
+      --emerald-800: #065f46;
+
+      /* 柔和琥珀色（未滿 15 分鐘） */
+      --amber-50: #fffbeb;
+      --amber-100: #fef3c7;
+      --amber-200: #fde68a;
+      --amber-500: #f59e0b;
+      --amber-800: #92400e;
+
+      /* 跨日橙色標籤 */
+      --orange-50: #fff7ed;
+      --orange-200: #fed7aa;
+      --orange-700: #c2410c;
+
+      /* 錯誤紅色卡片 */
+      --red-50: #fef2f2;
+      --red-200: #fecaca;
+      --red-600: #dc2626;
+      --red-700: #b91c1c;
+
+      --radius-sm: 10px;
+      --radius-md: 14px;
+      --radius-lg: 18px;
+      --shadow-card: 0 4px 14px -4px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04);
+
+      --font-sans: -apple-system, BlinkMacSystemFont, "PingFang HK", "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", "Segoe UI", sans-serif;
+      --font-num: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html {
+      font-size: 16px;
+      -webkit-text-size-adjust: 100%;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      line-height: 1.45;
+      min-height: 100vh;
+      min-height: 100dvh;
+      padding:
+        calc(14px + env(safe-area-inset-top))
+        calc(14px + env(safe-area-inset-right))
+        calc(24px + env(safe-area-inset-bottom))
+        calc(14px + env(safe-area-inset-left));
+      display: flex;
+      justify-content: center;
+      overflow-x: hidden;
+    }
+
+    /* 等寬數字，確保時間與結果對齊清晰 */
+    .num {
+      font-family: var(--font-num);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ==========================================================================
+       主版面容器（手機單屏舒適寬度）
+       ========================================================================== */
+    .app-shell {
+      width: 100%;
+      max-width: 440px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* ==========================================================================
+       1. 頂部標題區
+       ========================================================================== */
+    .app-header {
+      padding: 4px 4px 2px;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+    }
+
+    .app-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--navy-600), var(--emerald-600));
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 12px -3px rgba(29, 78, 216, 0.35);
+      flex-shrink: 0;
+    }
+
+    .header-text {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+
+    .app-title {
+      font-size: 1.25rem;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+      color: var(--text-main);
+      line-height: 1.2;
+    }
+
+    .app-subtitle {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text-sub);
+    }
+
+    /* ==========================================================================
+       共用卡片樣式
+       ========================================================================== */
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-lg);
+      padding: 15px;
+      box-shadow: var(--shadow-card);
+    }
+
+    .section-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 11px;
+    }
+
+    .section-title {
+      font-size: 0.92rem;
+      font-weight: 800;
+      color: var(--text-main);
+    }
+
+    .section-note {
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    /* ==========================================================================
+       2. 放工時間快速選擇區（3×2 大晶片按鈕網格）
+       ========================================================================== */
+    .preset-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .preset-chip {
+      appearance: none;
+      border: 1.5px solid var(--border-light);
+      background: var(--bg-subtle);
+      color: var(--text-main);
+      border-radius: var(--radius-sm);
+      min-height: 46px;
+      padding: 8px 6px;
+      font-family: var(--font-num);
+      font-variant-numeric: tabular-nums;
+      font-size: 1.02rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      user-select: none;
+      transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, transform 0.1s ease, box-shadow 0.14s ease;
+    }
+
+    .preset-chip.chip-custom {
+      font-family: var(--font-sans);
+      font-size: 0.92rem;
+    }
+
+    .preset-chip:hover:not(.active) {
+      background: #ffffff;
+      border-color: var(--border-mid);
+    }
+
+    .preset-chip:active {
+      transform: scale(0.96);
+    }
+
+    .preset-chip.active {
+      background: var(--navy-600);
+      border-color: var(--navy-600);
+      color: #ffffff;
+      box-shadow: 0 4px 10px -2px rgba(29, 78, 216, 0.35);
+    }
+
+    /* ==========================================================================
+       3. 收工時間／時段輸入區
+       ========================================================================== */
+    .time-input {
+      width: 100%;
+      min-height: 54px;
+      /* 字體 >= 16px，防止 iPhone Safari 聚焦時自動放大 */
+      font-size: 1.5rem;
+      font-weight: 800;
+      text-align: center;
+      letter-spacing: 0.05em;
+      color: var(--text-main);
+      background: var(--bg-subtle);
+      border: 2px solid var(--border-mid);
+      border-radius: var(--radius-md);
+      padding: 11px 14px;
+      outline: none;
+      transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .time-input::placeholder {
+      font-family: var(--font-sans);
+      font-size: 1rem;
+      font-weight: 500;
+      letter-spacing: 0;
+      color: var(--text-muted);
+    }
+
+    .time-input:focus {
+      background: #ffffff;
+      border-color: var(--navy-600);
+      box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.14);
+    }
+
+    .time-input.is-error {
+      background: #ffffff;
+      border-color: var(--red-600);
+      box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12);
+    }
+
+    /* 輸入框下方大按鈕列（高度 >= 44px，方便拇指點按） */
+    .action-row {
+      margin-top: 10px;
+      display: grid;
+      grid-template-columns: 1.6fr 1fr;
+      gap: 8px;
+    }
+
+    .action-row.single-col {
+      grid-template-columns: 1fr;
+    }
+
+    .btn {
+      appearance: none;
+      min-height: 46px;
+      border-radius: var(--radius-sm);
+      border: 1.5px solid var(--border-mid);
+      background: #ffffff;
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 0.94rem;
+      font-weight: 700;
+      padding: 10px 14px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      user-select: none;
+      white-space: nowrap;
+      transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
+    }
+
+    .btn:active {
+      transform: scale(0.97);
+    }
+
+    .btn-now {
+      background: var(--navy-50);
+      border-color: var(--navy-200);
+      color: var(--navy-700);
+    }
+
+    .btn-now:hover {
+      background: var(--navy-100);
+    }
+
+    .btn-clear {
+      background: var(--bg-subtle);
+      border-color: var(--border-light);
+      color: var(--text-sub);
+    }
+
+    .btn-clear:hover {
+      background: #e2e8f0;
+      color: var(--text-main);
+    }
+
+    /* ==========================================================================
+       5. 結果顯示區（空狀態 / 錯誤卡片 / 有效結果三段式乾淨顯示）
+       ========================================================================== */
+    .result-section {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    /* 引導空狀態卡片 */
+    .guide-card {
+      background: var(--bg-card);
+      border: 1.5px dashed var(--border-mid);
+      border-radius: var(--radius-lg);
+      padding: 26px 18px;
+      text-align: center;
+      color: var(--text-sub);
+      font-size: 0.92rem;
+      font-weight: 600;
+    }
+
+    /* 紅色錯誤提示卡片 */
+    .error-card {
+      background: var(--red-50);
+      border: 1.5px solid var(--red-200);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      color: var(--red-700);
+      font-size: 0.92rem;
+      font-weight: 700;
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      line-height: 1.45;
+    }
+
+    .error-icon {
+      flex-shrink: 0;
+      font-size: 1.05rem;
+      line-height: 1.3;
+    }
+
+    /* 主結果卡（有效 OT） */
+    .effective-card {
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      box-shadow: var(--shadow-card);
+      border: 2px solid transparent;
+      transition: background-color 0.18s ease, border-color 0.18s ease;
+    }
+
+    .effective-card.tone-emerald {
+      background: linear-gradient(180deg, #ffffff 0%, var(--emerald-50) 100%);
+      border-color: var(--emerald-600);
+    }
+
+    .effective-card.tone-zero {
+      background: linear-gradient(180deg, #ffffff 0%, var(--amber-50) 100%);
+      border-color: var(--amber-500);
+    }
+
+    .effective-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .effective-title-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .effective-title {
+      font-size: 0.96rem;
+      font-weight: 800;
+    }
+
+    .effective-card.tone-emerald .effective-title {
+      color: var(--emerald-800);
+    }
+
+    .effective-card.tone-zero .effective-title {
+      color: var(--amber-800);
+    }
+
+    .badge-zero {
+      font-size: 0.74rem;
+      font-weight: 800;
+      color: var(--amber-800);
+      background: var(--amber-100);
+      border: 1px solid var(--amber-200);
+      padding: 2px 9px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .range-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .range-pill {
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: var(--text-main);
+      background: rgba(255, 255, 255, 0.9);
+      border: 1px solid var(--border-light);
+      padding: 3px 9px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .badge-overnight {
+      font-size: 0.74rem;
+      font-weight: 800;
+      color: var(--orange-700);
+      background: var(--orange-50);
+      border: 1px solid var(--orange-200);
+      padding: 2px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    /* 有效 OT 特大左右並列數字 */
+    .effective-metrics {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .metric-box {
+      background: #ffffff;
+      border-radius: var(--radius-md);
+      padding: 16px 10px;
+      text-align: center;
+      border: 1px solid var(--border-light);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .effective-card.tone-emerald .metric-box {
+      border-color: var(--emerald-200);
+    }
+
+    .effective-card.tone-zero .metric-box {
+      border-color: var(--amber-200);
+    }
+
+    .metric-number {
+      font-size: 2.5rem;
+      font-weight: 800;
+      line-height: 1.08;
+      letter-spacing: -0.02em;
+    }
+
+    .effective-card.tone-emerald .metric-number {
+      color: var(--emerald-700);
+    }
+
+    .effective-card.tone-zero .metric-number {
+      color: var(--amber-800);
+    }
+
+    .metric-unit {
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--text-sub);
+      margin-top: 4px;
+    }
+
+    /* 次要參考卡（實際經過時間） */
+    .actual-card {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-md);
+      padding: 12px 15px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.88rem;
+    }
+
+    .actual-label {
+      color: var(--text-sub);
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .actual-values {
+      color: var(--text-main);
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .actual-divider {
+      color: var(--text-muted);
+      margin: 0 5px;
+      font-weight: 400;
+    }
+
+    /* 一鍵複製大按鈕 */
+    .btn-copy-main {
+      appearance: none;
+      width: 100%;
+      min-height: 52px;
+      border: none;
+      border-radius: var(--radius-md);
+      background: var(--emerald-600);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 1rem;
+      font-weight: 800;
+      padding: 12px 16px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      box-shadow: 0 5px 14px -3px rgba(5, 150, 105, 0.35);
+      user-select: none;
+      transition: background-color 0.15s ease, transform 0.1s ease;
+    }
+
+    .btn-copy-main:hover {
+      background: var(--emerald-700);
+    }
+
+    .btn-copy-main:active {
+      transform: scale(0.98);
+    }
+
+    /* ==========================================================================
+       Toast 提示氣泡
+       ========================================================================== */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: calc(22px + env(safe-area-inset-bottom));
+      transform: translateX(-50%) translateY(18px);
+      background: #0f172a;
+      color: #ffffff;
+      font-size: 0.9rem;
+      font-weight: 700;
+      padding: 10px 22px;
+      border-radius: 999px;
+      box-shadow: 0 10px 24px -6px rgba(15, 23, 42, 0.38);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease, transform 0.2s ease;
+      z-index: 999;
+      white-space: nowrap;
+      max-width: calc(100vw - 28px);
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* 極窄螢幕微調 */
+    @media (max-width: 360px) {
+      .preset-chip {
+        font-size: 0.94rem;
+      }
+
+      .metric-number {
+        font-size: 2.15rem;
+      }
+
+      .actual-card {
+        flex-wrap: wrap;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app-shell">
+    <!-- 1. 頂部標題區 -->
+    <header class="app-header">
+      <div class="app-icon" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"></circle>
+          <polyline points="12 6 12 12 16 14"></polyline>
+        </svg>
+      </div>
+      <div class="header-text">
+        <h1 class="app-title">同事 OT 計數機</h1>
+        <p class="app-subtitle">每滿 15 分鐘起計・即打即計</p>
+      </div>
+    </header>
+
+    <!-- 2. 放工時間快速選擇區（3×2 大按鈕網格） -->
+    <section class="card" aria-label="放工時間選擇">
+      <div class="section-label">
+        <span class="section-title">放工時間</span>
+        <span class="section-note" id="savedNote">自動記住上次選擇</span>
+      </div>
+      <div class="preset-grid" role="radiogroup" aria-label="固定放工時間選項">
+        <button type="button" class="preset-chip" data-preset="12:03" role="radio" aria-checked="false">12:03</button>
+        <button type="button" class="preset-chip" data-preset="17:03" role="radio" aria-checked="false">17:03</button>
+        <button type="button" class="preset-chip" data-preset="17:18" role="radio" aria-checked="false">17:18</button>
+        <button type="button" class="preset-chip" data-preset="17:33" role="radio" aria-checked="false">17:33</button>
+        <button type="button" class="preset-chip" data-preset="17:48" role="radio" aria-checked="false">17:48</button>
+        <button type="button" class="preset-chip chip-custom" data-preset="custom" role="radio" aria-checked="false">自訂時段</button>
+      </div>
+    </section>
+
+    <!-- 3. 收工時間／時段輸入區 -->
+    <section class="card" aria-label="時間輸入">
+      <div class="section-label">
+        <label class="section-title" id="inputLabel" for="timeInput">收工時間（由 17:48 起計）</label>
+      </div>
+      <input
+        type="text"
+        id="timeInput"
+        class="time-input num"
+        inputmode="numeric"
+        placeholder="輸入 4 位數字，如 1919"
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="off"
+        spellcheck="false"
+      >
+      <div class="action-row" id="actionRow">
+        <button type="button" id="nowBtn" class="btn btn-now">⏱ 用而家時間</button>
+        <button type="button" id="clearBtn" class="btn btn-clear">清除</button>
+      </div>
+    </section>
+
+    <!-- 5. 結果顯示區（動態切換空狀態、錯誤卡片或結果卡片） -->
+    <section id="resultSection" class="result-section" aria-live="polite"></section>
+  </main>
+
+  <!-- 輕巧 Toast 提示 -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* ========================================================================
+         常數與狀態
+         ======================================================================== */
+      const STORAGE_KEY = 'hk_ot_mobile_quick_preset_v2';
+      const VALID_PRESETS = ['12:03', '17:03', '17:18', '17:33', '17:48', 'custom'];
+      const DEFAULT_PRESET = '17:48';
+
+      let selectedPreset = DEFAULT_PRESET;
+      let latestResult = null;
+      let toastTimer = null;
+
+      /* ========================================================================
+         DOM 元素快取
+         ======================================================================== */
+      const els = {
+        presetBtns: document.querySelectorAll('.preset-chip'),
+        savedNote: document.getElementById('savedNote'),
+        inputLabel: document.getElementById('inputLabel'),
+        timeInput: document.getElementById('timeInput'),
+        actionRow: document.getElementById('actionRow'),
+        nowBtn: document.getElementById('nowBtn'),
+        clearBtn: document.getElementById('clearBtn'),
+        resultSection: document.getElementById('resultSection'),
+        toast: document.getElementById('toast')
+      };
+
+      /* ========================================================================
+         基礎工具函式
+         ======================================================================== */
+
+      /**
+       * 安全讀取上次選擇的放工時間
+       */
+      function loadSavedPreset() {
+        try {
+          const saved = localStorage.getItem(STORAGE_KEY);
+          if (saved && VALID_PRESETS.includes(saved)) {
+            return saved;
+          }
+        } catch (err) {
+          // 忽略瀏覽器儲存限制
+        }
+        return DEFAULT_PRESET;
+      }
+
+      /**
+       * 安全寫入放工時間偏好
+       */
+      function savePreset(value) {
+        try {
+          localStorage.setItem(STORAGE_KEY, value);
+        } catch (err) {
+          // 忽略瀏覽器儲存限制
+        }
+      }
+
+      /**
+       * 跳脫 HTML 特殊字元
+       */
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      /**
+       * 數字補零至兩位
+       */
+      function pad2(n) {
+        return String(n).padStart(2, '0');
+      }
+
+      /**
+       * 標準化輸入：全形數字轉半形，全形冒號／點／破折號轉標準符號
+       */
+      function normalizeInput(raw) {
+        return String(raw)
+          .replace(/[０-９]/g, function (ch) {
+            return String.fromCharCode(ch.charCodeAt(0) - 0xFEE0);
+          })
+          .replace(/[：.．。]/g, ':')
+          .replace(/[－—–−]/g, '-')
+          .replace(/～/g, '~')
+          .replace(/　/g, ' ')
+          .trim();
+      }
+
+      /**
+       * 取得手機系統當前時間（HHMM 格式）
+       */
+      function getCurrentHHMM() {
+        const now = new Date();
+        return `${pad2(now.getHours())}${pad2(now.getMinutes())}`;
+      }
+
+      /**
+       * 格式化有效 OT 小時（移除多餘尾隨零，如 0、0.25、0.5、1、1.5）
+       */
+      function formatCleanHours(effectiveMins) {
+        return String(Number((effectiveMins / 60).toFixed(2)));
+      }
+
+      /**
+       * 顯示輕巧 Toast 提示
+       */
+      function showToast(message) {
+        els.toast.textContent = message;
+        els.toast.classList.add('show');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () {
+          els.toast.classList.remove('show');
+        }, 2000);
+      }
+
+      /**
+       * 複製文字至剪貼簿（使用 execCommand 兼容離線及各類手機環境）
+       */
+      function copyText(text) {
+        try {
+          const area = document.createElement('textarea');
+          area.value = text;
+          area.setAttribute('readonly', '');
+          area.style.position = 'fixed';
+          area.style.top = '-9999px';
+          area.style.left = '-9999px';
+          document.body.appendChild(area);
+          area.focus();
+          area.select();
+          area.setSelectionRange(0, area.value.length);
+          const ok = document.execCommand('copy');
+          document.body.removeChild(area);
+          return ok;
+        } catch (err) {
+          return false;
+        }
+      }
+
+      /* ========================================================================
+         時間解析與 OT 計算核心
+         ======================================================================== */
+
+      /**
+       * 解析單一 24 小時制時間（支援 HHMM、HH:MM、H:MM，點號已預先正規化為冒號）
+       * @param {string} token - 時間字串
+       * @param {boolean} allow2400 - 是否允許 24:00（僅結束時間允許）
+       */
+      function parseSingleTime(token, allow2400) {
+        const clean = token.trim();
+        const label = allow2400 ? '收工時間' : '開始時間';
+        let hStr = '';
+        let mStr = '';
+
+        const match4 = clean.match(/^(\d{2})(\d{2})$/);
+        const matchColon = clean.match(/^(\d{1,2}):(\d{2})$/);
+
+        if (match4) {
+          hStr = match4[1];
+          mStr = match4[2];
+        } else if (matchColon) {
+          hStr = matchColon[1];
+          mStr = matchColon[2];
+        } else {
+          return {
+            ok: false,
+            error: `${label}格式不正確，請輸入 4 位數字（如 1919）或帶冒號格式（如 19:19）。`
+          };
+        }
+
+        const hour = parseInt(hStr, 10);
+        const min = parseInt(mStr, 10);
+
+        if (min >= 60) {
+          return {
+            ok: false,
+            error: `${label}無效：分鐘須少於 60（目前輸入：${clean}）。`
+          };
+        }
+
+        if (hour === 24) {
+          if (allow2400 && min === 0) {
+            return { ok: true, totalMins: 1440, formatted: '24:00' };
+          }
+          if (!allow2400) {
+            return {
+              ok: false,
+              error: '開始時間不可輸入 2400，如由午夜起計請輸入 0000。'
+            };
+          }
+          return {
+            ok: false,
+            error: `時間不可超過 24:00（目前輸入：${clean}）。`
+          };
+        }
+
+        if (hour > 24 || (!allow2400 && hour > 23)) {
+          return {
+            ok: false,
+            error: allow2400
+              ? `時間不可超過 24:00（目前輸入：${clean}）。`
+              : `開始時間小時不可超過 23（目前輸入：${clean}）。`
+          };
+        }
+
+        return {
+          ok: true,
+          totalMins: hour * 60 + min,
+          formatted: `${pad2(hour)}:${pad2(min)}`
+        };
+      }
+
+      /**
+       * 嘗試從文字抽取完整的開始及結束時間
+       */
+      function extractFullRange(text) {
+        // 連打 8 位數字（如 18181919）
+        const match8 = text.match(/^(\d{4})(\d{4})$/);
+        if (match8) {
+          return { startToken: match8[1], endToken: match8[2] };
+        }
+
+        // 使用分隔符號（-、~、至、到、to）
+        const matchSep = text.match(/^(\d{1,2}:\d{2}|\d{4})\s*(?:[-~至到]|to)\s*(\d{1,2}:\d{2}|\d{4})$/i);
+        if (matchSep) {
+          return { startToken: matchSep[1], endToken: matchSep[2] };
+        }
+
+        // 以空格分隔兩個時間（如 1818 1919 或 18:18 19:19）
+        const matchSpace = text.match(/^(\d{1,2}:\d{2}|\d{4})\s+(\d{1,2}:\d{2}|\d{4})$/);
+        if (matchSpace) {
+          return { startToken: matchSpace[1], endToken: matchSpace[2] };
+        }
+
+        return null;
+      }
+
+      /**
+       * 計算實際經過時間與有效 OT（每滿 15 分鐘起計）
+       */
+      function calculateOT(startObj, endObj) {
+        let actualMins = 0;
+        let isOvernight = false;
+
+        if (endObj.totalMins > startObj.totalMins) {
+          actualMins = endObj.totalMins - startObj.totalMins;
+        } else if (endObj.totalMins < startObj.totalMins) {
+          actualMins = (1440 - startObj.totalMins) + endObj.totalMins;
+          isOvernight = true;
+        } else {
+          actualMins = 0;
+        }
+
+        const actualHoursStr = (actualMins / 60).toFixed(2);
+        const effectiveMins = Math.floor(actualMins / 15) * 15;
+        const effectiveHoursStr = formatCleanHours(effectiveMins);
+
+        return {
+          status: 'valid',
+          startStr: startObj.formatted,
+          endStr: endObj.formatted,
+          isOvernight: isOvernight,
+          actualMins: actualMins,
+          actualHoursStr: actualHoursStr,
+          effectiveMins: effectiveMins,
+          effectiveHoursStr: effectiveHoursStr
+        };
+      }
+
+      /**
+       * 綜合解析輸入框內容
+       */
+      function parseUserInput(raw) {
+        const text = normalizeInput(raw);
+        if (!text) {
+          return { status: 'empty' };
+        }
+
+        // 1. 無論是否固定放工時間模式，只要貼上完整起訖時段都自動識別
+        const range = extractFullRange(text);
+        if (range) {
+          const startObj = parseSingleTime(range.startToken, false);
+          if (!startObj.ok) return { status: 'error', error: startObj.error };
+
+          const endObj = parseSingleTime(range.endToken, true);
+          if (!endObj.ok) return { status: 'error', error: endObj.error };
+
+          return calculateOT(startObj, endObj);
+        }
+
+        // 2. 自訂時段模式
+        if (selectedPreset === 'custom') {
+          const isTypingDigits = /^\d{1,7}$/.test(text);
+          const isTypingRange = /^(\d{1,4}|\d{1,2}:\d{0,2})(?:\s*(?:[-~至到]|to)?\s*(\d{0,4}|\d{1,2}:\d{0,2}))?$/i.test(text);
+
+          if (isTypingDigits || isTypingRange) {
+            // 若開始時間已完整輸入但明顯超範圍（如 2500 或 1865），即時報錯
+            const firstDone = text.match(/^(\d{4}|\d{1,2}:\d{2})/);
+            if (firstDone) {
+              const checkStart = parseSingleTime(firstDone[1], false);
+              if (!checkStart.ok) return { status: 'error', error: checkStart.error };
+            }
+            return { status: 'typing' };
+          }
+
+          return {
+            status: 'error',
+            error: '時間格式有誤，請輸入如 1818-1919、18:18-19:19 或 18181919。'
+          };
+        }
+
+        // 3. 固定放工時間模式：支援單一收工時間（如 1919、19:19、19.19、2400）
+        if (/^(\d{4}|\d{1,2}:\d{2})$/.test(text)) {
+          const startObj = parseSingleTime(selectedPreset, false);
+          const endObj = parseSingleTime(text, true);
+          if (!endObj.ok) return { status: 'error', error: endObj.error };
+
+          return calculateOT(startObj, endObj);
+        }
+
+        // 正在輸入單一時間中途或完整時段中途
+        const isTypingSingle = /^(\d{1,3}|\d{1,2}:\d?)$/.test(text);
+        const isTypingFull = /^(\d{5,7}|(\d{4}|\d{1,2}:\d{2})\s*(?:[-~至到]|to)\s*(\d{0,4}|\d{1,2}:\d{0,2}))$/i.test(text);
+
+        if (isTypingSingle) {
+          return { status: 'typing' };
+        }
+
+        if (isTypingFull) {
+          const firstDone = text.match(/^(\d{4}|\d{1,2}:\d{2})/);
+          if (firstDone) {
+            const checkStart = parseSingleTime(firstDone[1], false);
+            if (!checkStart.ok) return { status: 'error', error: checkStart.error };
+          }
+          return { status: 'typing' };
+        }
+
+        return {
+          status: 'error',
+          error: '時間格式有誤，請輸入 4 位數字（如 1919）或完整時段（如 1818-1919）。'
+        };
+      }
+
+      /* ========================================================================
+         介面狀態更新與渲染
+         ======================================================================== */
+
+      /**
+       * 更新放工時間按鈕選中狀態及輸入區屬性
+       */
+      function updateModeUI() {
+        els.presetBtns.forEach(function (btn) {
+          const isSelected = btn.getAttribute('data-preset') === selectedPreset;
+          btn.classList.toggle('active', isSelected);
+          btn.setAttribute('aria-checked', isSelected ? 'true' : 'false');
+        });
+
+        if (selectedPreset === 'custom') {
+          els.savedNote.textContent = '已選：自訂時段';
+          els.inputLabel.textContent = '開始及結束時間';
+          els.timeInput.setAttribute('inputmode', 'text');
+          els.timeInput.setAttribute('placeholder', '如 1818-1919 或 18181919');
+          els.nowBtn.style.display = 'none';
+          els.actionRow.classList.add('single-col');
+        } else {
+          els.savedNote.textContent = `已記住：${selectedPreset}`;
+          els.inputLabel.textContent = `收工時間（由 ${selectedPreset} 起計）`;
+          els.timeInput.setAttribute('inputmode', 'numeric');
+          els.timeInput.setAttribute('placeholder', '輸入 4 位數字，如 1919');
+          els.nowBtn.style.display = 'inline-flex';
+          els.actionRow.classList.remove('single-col');
+        }
+      }
+
+      /**
+       * 渲染結果顯示區
+       */
+      function renderResult() {
+        const res = parseUserInput(els.timeInput.value);
+        els.timeInput.classList.remove('is-error');
+
+        // 狀態一：空白或輸入中途 -> 顯示簡約引導提示
+        if (res.status === 'empty' || res.status === 'typing') {
+          latestResult = null;
+          const guideMsg = selectedPreset === 'custom'
+            ? '輸入開始及結束時間（如 1818-1919）即時計數'
+            : '輸入收工時間或撳「用而家時間」即時計數';
+
+          els.resultSection.innerHTML = `
+            <div class="guide-card">${guideMsg}</div>
+          `;
+          return;
+        }
+
+        // 狀態二：格式無效 -> 顯示清晰的紅色錯誤提示卡片
+        if (res.status === 'error') {
+          latestResult = null;
+          els.timeInput.classList.add('is-error');
+          els.resultSection.innerHTML = `
+            <div class="error-card" role="alert">
+              <span class="error-icon" aria-hidden="true">⚠</span>
+              <span>${escapeHtml(res.error)}</span>
+            </div>
+          `;
+          return;
+        }
+
+        // 狀態三：有效結果 -> 顯示主結果卡、次要參考卡及複製按鈕
+        latestResult = res;
+        const isPositive = res.effectiveMins > 0;
+        const cardTone = isPositive ? 'tone-emerald' : 'tone-zero';
+        const zeroBadgeHtml = isPositive ? '' : '<span class="badge-zero">未滿 15 分鐘</span>';
+        const overnightHtml = res.isOvernight ? '<span class="badge-overnight">跨日</span>' : '';
+
+        els.resultSection.innerHTML = `
+          <div class="effective-card ${cardTone}">
+            <div class="effective-top">
+              <div class="effective-title-group">
+                <span class="effective-title">有效 OT</span>
+                ${zeroBadgeHtml}
+              </div>
+              <div class="range-group">
+                <span class="range-pill num">${escapeHtml(res.startStr)} → ${escapeHtml(res.endStr)}</span>
+                ${overnightHtml}
+              </div>
+            </div>
+
+            <div class="effective-metrics">
+              <div class="metric-box">
+                <div class="metric-number num">${escapeHtml(res.effectiveHoursStr)}</div>
+                <div class="metric-unit">小時</div>
+              </div>
+              <div class="metric-box">
+                <div class="metric-number num">${res.effectiveMins}</div>
+                <div class="metric-unit">分鐘</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="actual-card">
+            <span class="actual-label">實際經過時間</span>
+            <span class="actual-values num">${res.actualMins} 分鐘<span class="actual-divider">/</span>${escapeHtml(res.actualHoursStr)} 小時</span>
+          </div>
+
+          <button type="button" id="copyResultBtn" class="btn-copy-main">
+            <span>📋</span>
+            <span>複製有效 OT 結果</span>
+          </button>
+        `;
+
+        const copyBtn = document.getElementById('copyResultBtn');
+        if (copyBtn) {
+          copyBtn.addEventListener('click', handleCopyResult);
+        }
+      }
+
+      /* ========================================================================
+         互動事件處理
+         ======================================================================== */
+
+      /**
+       * 複製有效 OT 結果並顯示 Toast
+       */
+      function handleCopyResult() {
+        if (!latestResult) return;
+
+        const r = latestResult;
+        const overnightSuffix = r.isOvernight ? ' (跨日)' : '';
+        const text = `${r.startStr}-${r.endStr}${overnightSuffix}｜有效OT：${r.effectiveHoursStr} 小時（${r.effectiveMins} 分鐘）`;
+
+        if (copyText(text)) {
+          showToast('已複製結果');
+        } else {
+          showToast('複製失敗，請重試');
+        }
+      }
+
+      /**
+       * 綁定所有事件監聽
+       */
+      function bindEvents() {
+        // 放工時間快速選擇按鈕
+        els.presetBtns.forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const nextVal = btn.getAttribute('data-preset');
+            if (!nextVal || !VALID_PRESETS.includes(nextVal)) return;
+
+            selectedPreset = nextVal;
+            savePreset(selectedPreset);
+            updateModeUI();
+            renderResult();
+
+            if (!els.timeInput.value.trim()) {
+              els.timeInput.focus();
+            }
+          });
+        });
+
+        // 輸入框即時計算
+        els.timeInput.addEventListener('input', renderResult);
+
+        // 鍵盤快捷操作
+        els.timeInput.addEventListener('keydown', function (e) {
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            els.timeInput.value = '';
+            renderResult();
+          } else if (e.key === 'Enter') {
+            els.timeInput.blur();
+          }
+        });
+
+        // 「用而家時間」按鈕：填入當下手機系統時間 HHMM 並即時計數
+        els.nowBtn.addEventListener('click', function () {
+          els.timeInput.value = getCurrentHHMM();
+          renderResult();
+          els.timeInput.blur();
+        });
+
+        // 「清除」按鈕
+        els.clearBtn.addEventListener('click', function () {
+          els.timeInput.value = '';
+          renderResult();
+          els.timeInput.focus();
+        });
+      }
+
+      /* ========================================================================
+         初始化啟動
+         ======================================================================== */
+      selectedPreset = loadSavedPreset();
+      updateModeUI();
+      bindEvents();
+      renderResult();
+    })();
+  </script>
+</body>
+</html>
