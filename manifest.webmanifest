@@ -1,15 +1,15 @@
 {
   "id": "./",
-  "name": "初生嬰兒食奶記錄表",
-  "short_name": "BB食奶表",
-  "description": "專為新手爸媽設計嘅離線初生嬰兒食奶計時及記錄表",
+  "name": "BB成長記錄表",
+  "short_name": "BB成長表",
+  "description": "香港新手爸媽專用離線全能育兒記錄表（食奶・瞓覺・換片・體溫生長・24H時間線・5人免費同步）",
   "lang": "zh-Hant-HK",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#fff7f0",
-  "theme_color": "#d97744",
+  "theme_color": "#c9622e",
   "icons": [
     {
       "src": "./icon-192.png",

@@ -3,15 +3,15 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>初生嬰兒食奶記錄表</title>
-  <meta name="description" content="專為新手爸媽設計嘅離線初生嬰兒食奶計時及記錄表">
+  <title>BB成長記錄表</title>
+  <meta name="description" content="香港新手爸媽離線全能育兒記錄表：食奶、瞓覺、換片、體溫生長、24H時間線、圖表及5人Google Sheets免費同步">
   <meta name="theme-color" content="#fff7f0" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#181412" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#161210" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" id="meta-theme-color" content="#fff7f0">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="BB食奶表">
+  <meta name="apple-mobile-web-app-title" content="BB成長表">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
@@ -26,10 +26,14 @@
     <header class="app-header">
       <div class="brand">
         <span class="brand-icon" aria-hidden="true">🍼</span>
-        <h1 class="brand-title">BB食奶記錄表</h1>
+        <h1 class="brand-title">BB成長記錄表</h1>
       </div>
       <div class="header-actions">
-        <button id="btn-open-share" type="button" class="icon-btn" aria-label="分享及備份記錄">
+        <button id="btn-open-sync" type="button" class="icon-btn" aria-label="設定或執行5人雲端同步">
+          <span id="sync-dot" class="sync-dot" data-state="offline" aria-hidden="true">●</span>
+          <span id="sync-status-label" class="btn-label">同步</span>
+        </button>
+        <button id="btn-open-share" type="button" class="icon-btn" aria-label="分享、匯出與備份記錄">
           <span aria-hidden="true">📤</span>
           <span class="btn-label">分享</span>
         </button>
@@ -40,180 +44,375 @@
       </div>
     </header>
 
-    <section class="stats-bar" aria-label="今日餵奶統計">
-      <div class="stat-item">
-        <span class="stat-label">距離上餐</span>
-        <strong id="stat-since" class="stat-value">--</strong>
-      </div>
-      <div class="stat-item">
-        <span class="stat-label">今日奶量</span>
-        <strong id="stat-today-ml" class="stat-value">0 ml</strong>
-      </div>
-      <div class="stat-item">
-        <span class="stat-label">今日次數</span>
-        <strong id="stat-today-count" class="stat-value">0 次</strong>
-      </div>
-      <div class="stat-item">
-        <span class="stat-label">平均／昨總</span>
-        <strong id="stat-today-avg" class="stat-value">0 ml</strong>
-      </div>
-    </section>
-
-    <nav class="tab-bar" role="tablist" aria-label="主要功能分頁">
-      <button
-        id="tab-record"
-        type="button"
-        class="tab-btn"
-        role="tab"
-        aria-selected="true"
-        aria-controls="panel-record"
-        tabindex="0"
-      >
-        <span>🍼 餵完即記</span>
-        <span id="tab-timer-badge" class="tab-live-badge" hidden>
-          <span class="live-dot" aria-hidden="true">●</span>
-          <span id="tab-timer-text">00:00</span>
-        </span>
-      </button>
-      <button
-        id="tab-history"
-        type="button"
-        class="tab-btn"
-        role="tab"
-        aria-selected="false"
-        aria-controls="panel-history"
-        tabindex="-1"
-      >
-        <span>📋 過往記錄</span>
-      </button>
-    </nav>
-
     <main class="main-content">
-      <!-- 分頁一：餵完即記 -->
-      <section
-        id="panel-record"
-        class="tab-panel"
-        role="tabpanel"
-        aria-labelledby="tab-record"
-      >
-        <form id="feed-form" class="feed-form" novalidate>
-          <!-- 1. 纖巧計時條（不單靠顏色區分狀態） -->
-          <div id="timer-card" class="timer-bar" data-state="idle">
-            <div class="timer-info">
-              <div class="timer-top-row">
-                <span id="timer-state-badge" class="state-badge">○ 待機</span>
-                <span id="timer-display" class="timer-digits" aria-live="off">00:00</span>
-              </div>
-              <p id="timer-meta" class="timer-meta">開始餵奶前可按「開始」，或直接入奶量即時記</p>
-            </div>
-            <div class="timer-controls">
-              <button id="btn-timer-start" type="button" class="btn-timer btn-start">▶ 開始</button>
-              <button id="btn-timer-stop" type="button" class="btn-timer btn-stop" hidden>⏹ 完成</button>
-              <button id="btn-timer-cancel" type="button" class="btn-timer btn-cancel" hidden>✕ 取消</button>
-            </div>
+      <!-- ==================== 分頁一：快記主頁 ==================== -->
+      <section id="panel-record" class="tab-panel" role="tabpanel" aria-labelledby="tab-record">
+        <section class="stats-bar" aria-label="今日育兒即時摘要">
+          <div class="stat-item">
+            <span class="stat-label">距上餐</span>
+            <strong id="stat-since" class="stat-value stat-milk">--</strong>
           </div>
+          <div class="stat-item">
+            <span class="stat-label">目前狀態</span>
+            <strong id="stat-sleep-state" class="stat-value stat-sleep">--</strong>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">今日奶量</span>
+            <strong id="stat-today-ml" class="stat-value">0 ml</strong>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">今日換片</span>
+            <strong id="stat-today-diaper" class="stat-value stat-diaper">0尿 0屎</strong>
+          </div>
+        </section>
 
-          <!-- 2. 奶量輸入 + 常用快捷鍵 -->
-          <div class="card-block">
-            <div class="amount-header">
-              <label for="input-ml" class="field-label">食咗幾多奶 (ml)</label>
-              <span class="field-hint">範圍 1–500 ml（親餵可留空）</span>
+        <div class="mode-bar" role="group" aria-label="選擇快記項目類別">
+          <button type="button" class="mode-btn" data-mode="feed" aria-pressed="true">食奶</button>
+          <button type="button" class="mode-btn" data-mode="sleep" aria-pressed="false">瞓覺</button>
+          <button type="button" class="mode-btn" data-mode="diaper" aria-pressed="false">換片</button>
+          <button type="button" class="mode-btn" data-mode="health" aria-pressed="false">體溫生長</button>
+          <button type="button" class="mode-btn" data-mode="more" aria-pressed="false">更多</button>
+        </div>
+
+        <!-- 模式 1：食奶（預設） -->
+        <div id="mode-feed" class="mode-panel">
+          <form id="feed-form" class="record-form" novalidate>
+            <div id="feed-timer-card" class="timer-bar" data-state="idle">
+              <div class="timer-info">
+                <div class="timer-top-row">
+                  <span id="feed-timer-badge" class="state-badge">○ 待機</span>
+                  <span id="feed-timer-display" class="timer-digits" aria-live="off">00:00</span>
+                </div>
+                <p id="feed-timer-meta" class="timer-meta">餵奶前可按「開始」，或直接揀奶量即記</p>
+              </div>
+              <div class="timer-controls">
+                <button id="btn-feed-start" type="button" class="btn-timer btn-start">▶ 開始</button>
+                <button id="btn-feed-stop" type="button" class="btn-timer btn-stop" hidden>⏹ 完成</button>
+                <button id="btn-feed-cancel" type="button" class="btn-timer btn-cancel" hidden>✕ 取消</button>
+              </div>
             </div>
 
-            <div class="stepper-row">
-              <button id="btn-ml-minus" type="button" class="btn-step" aria-label="減少 10 毫升">−10</button>
-              <div class="ml-input-wrap">
+            <div class="card-block">
+              <div class="amount-header">
+                <label for="input-ml" class="field-label">食咗幾多奶 (ml)</label>
+                <span class="field-hint">1–500 ml（親餵可留空）</span>
+              </div>
+              <div class="stepper-row">
+                <button id="btn-ml-minus" type="button" class="btn-step" aria-label="減少 10 毫升">−10</button>
+                <div class="ml-input-wrap">
+                  <input
+                    id="input-ml"
+                    name="amountMl"
+                    type="text"
+                    inputmode="numeric"
+                    pattern="[0-9]*"
+                    autocomplete="off"
+                    placeholder="0"
+                    aria-describedby="feed-error"
+                  >
+                  <span class="unit-label" aria-hidden="true">ml</span>
+                </div>
+                <button id="btn-ml-plus" type="button" class="btn-step" aria-label="增加 10 毫升">+10</button>
+              </div>
+
+              <div class="quick-ml-grid" role="group" aria-label="常用奶量快捷鍵">
+                <button type="button" class="ml-chip" data-ml="30" aria-pressed="false">30</button>
+                <button type="button" class="ml-chip" data-ml="60" aria-pressed="false">60</button>
+                <button type="button" class="ml-chip" data-ml="80" aria-pressed="false">80</button>
+                <button type="button" class="ml-chip" data-ml="90" aria-pressed="false">90</button>
+                <button type="button" class="ml-chip" data-ml="100" aria-pressed="false">100</button>
+                <button type="button" class="ml-chip" data-ml="120" aria-pressed="false">120</button>
+                <button type="button" class="ml-chip" data-ml="150" aria-pressed="false">150</button>
+                <button type="button" class="ml-chip" data-ml="180" aria-pressed="false">180</button>
+              </div>
+
+              <p id="feed-error" class="field-error" role="alert" hidden></p>
+            </div>
+
+            <div class="card-block">
+              <div class="milk-type-row" role="group" aria-label="奶類選擇">
+                <button type="button" class="milk-chip" data-milk="formula" aria-pressed="true">配方奶</button>
+                <button type="button" class="milk-chip" data-milk="breast_bottle" aria-pressed="false">母乳瓶餵</button>
+                <button type="button" class="milk-chip" data-milk="mixed" aria-pressed="false">混合</button>
+                <button type="button" class="milk-chip" data-milk="direct" aria-pressed="false">親餵</button>
+              </div>
+              <div class="note-row">
+                <label for="input-feed-note" class="sr-only">食奶備註（最多 120 字）</label>
                 <input
-                  id="input-ml"
-                  name="amountMl"
+                  id="input-feed-note"
                   type="text"
-                  inputmode="numeric"
-                  pattern="[0-9]*"
+                  maxlength="120"
                   autocomplete="off"
-                  placeholder="0"
-                  aria-describedby="form-error"
+                  placeholder="備註（例：掃風好、有少少嘔奶…選填）"
                 >
-                <span class="unit-label" aria-hidden="true">ml</span>
+                <span id="feed-note-counter" class="note-counter" aria-live="off">0/120</span>
               </div>
-              <button id="btn-ml-plus" type="button" class="btn-step" aria-label="增加 10 毫升">+10</button>
             </div>
 
-            <div class="quick-ml-grid" role="group" aria-label="常用奶量快捷鍵">
-              <button type="button" class="ml-chip" data-ml="30" aria-pressed="false">30</button>
-              <button type="button" class="ml-chip" data-ml="60" aria-pressed="false">60</button>
-              <button type="button" class="ml-chip" data-ml="80" aria-pressed="false">80</button>
-              <button type="button" class="ml-chip" data-ml="90" aria-pressed="false">90</button>
-              <button type="button" class="ml-chip" data-ml="100" aria-pressed="false">100</button>
-              <button type="button" class="ml-chip" data-ml="120" aria-pressed="false">120</button>
-              <button type="button" class="ml-chip" data-ml="150" aria-pressed="false">150</button>
-              <button type="button" class="ml-chip" data-ml="180" aria-pressed="false">180</button>
+            <div class="submit-area">
+              <button id="btn-save-feed" type="submit" class="btn-primary-save btn-theme-milk">
+                ✅ 儲存今餐食奶記錄
+              </button>
+              <p id="feed-save-hint" class="save-hint" aria-live="polite"></p>
+            </div>
+          </form>
+        </div>
+
+        <!-- 模式 2：瞓覺計時 -->
+        <div id="mode-sleep" class="mode-panel" hidden>
+          <div class="record-form">
+            <div id="sleep-timer-card" class="sleep-hero-card" data-state="idle">
+              <div class="sleep-hero-top">
+                <span id="sleep-timer-badge" class="state-badge">○ 清醒中</span>
+                <span id="sleep-kind-auto" class="helper-pill">跨午夜會自動拆兩段</span>
+              </div>
+              <div id="sleep-timer-display" class="sleep-big-clock" aria-live="off">00:00:00</div>
+              <p id="sleep-timer-meta" class="sleep-meta-text">BB 瞓著時按「開始瞓覺」，就算鎖屏或由另一位家人部機撳起身都準確計時</p>
+
+              <div class="sleep-btn-row">
+                <button id="btn-sleep-start" type="button" class="btn-primary-save btn-theme-sleep">
+                  🌙 開始瞓覺
+                </button>
+                <button id="btn-sleep-stop" type="button" class="btn-primary-save btn-theme-sleep-stop" hidden>
+                  ☀️ 起身結束並儲存
+                </button>
+                <button id="btn-sleep-cancel" type="button" class="btn-secondary" hidden>
+                  ✕ 取消計時
+                </button>
+              </div>
             </div>
 
-            <p id="form-error" class="field-error" role="alert" hidden></p>
-          </div>
-
-          <!-- 3. 奶類與簡短備註 -->
-          <div class="card-block compact-block">
-            <div class="milk-type-row" role="group" aria-label="奶類選擇">
-              <button type="button" class="type-chip" data-milk="formula" aria-pressed="true">配方奶</button>
-              <button type="button" class="type-chip" data-milk="breast_bottle" aria-pressed="false">母乳瓶餵</button>
-              <button type="button" class="type-chip" data-milk="mixed" aria-pressed="false">混合</button>
-              <button type="button" class="type-chip" data-milk="direct" aria-pressed="false">親餵</button>
-            </div>
-
-            <div class="note-row">
-              <label for="input-note" class="sr-only">備註（選填，最多 120 字）</label>
+            <div class="card-block">
+              <label for="input-sleep-note" class="field-label">瞓覺備註（選填，撳起身時一併寫入）</label>
               <input
-                id="input-note"
-                name="note"
+                id="input-sleep-note"
                 type="text"
                 maxlength="120"
                 autocomplete="off"
-                placeholder="備註（例：掃風好、有少少嘔奶…選填）"
+                placeholder="例：自己入睡、中間扭計一次、抱睡…"
               >
-              <span id="note-counter" class="note-counter" aria-live="off">0/120</span>
+              <button id="btn-sleep-backfill" type="button" class="btn-secondary btn-full">
+                + 忘記開計時？手動補錄剛才瞓覺時間
+              </button>
             </div>
           </div>
+        </div>
 
-          <!-- 4. 明確分離嘅儲存掣 + 上餐快速預覽 -->
-          <div class="submit-area">
-            <button id="btn-save-record" type="submit" class="btn-primary-save">
-              ✅ 儲存今餐記錄
-            </button>
-            <p id="save-hint" class="save-hint" aria-live="polite"></p>
-            <button id="btn-last-preview" type="button" class="last-preview-btn" aria-label="查看過往食奶記錄">
-              <span id="last-preview-text">未有記錄・按此查看過往記錄</span>
-              <span aria-hidden="true">›</span>
-            </button>
+        <!-- 模式 3：換片 -->
+        <div id="mode-diaper" class="mode-panel" hidden>
+          <form id="diaper-form" class="record-form" novalidate>
+            <div class="card-block">
+              <span class="field-label">選擇尿片狀況（即時寫入目前時間）</span>
+              <div class="diaper-type-grid" role="group" aria-label="尿片類型">
+                <button type="button" class="diaper-type-btn" data-diaper="wet" aria-pressed="true">💧 尿 (濕片)</button>
+                <button type="button" class="diaper-type-btn" data-diaper="dirty" aria-pressed="false">💩 大便</button>
+                <button type="button" class="diaper-type-btn" data-diaper="both" aria-pressed="false">💧💩 尿＋大便</button>
+              </div>
+
+              <div id="poop-color-section" class="poop-section" hidden>
+                <span class="field-label">大便顏色（參考母嬰健康院便便卡）</span>
+                <div class="poop-color-grid" role="group" aria-label="大便顏色">
+                  <button type="button" class="poop-color-btn" data-color="yellow" aria-pressed="true">
+                    <span class="swatch swatch-yellow" aria-hidden="true"></span>
+                    <span>黃色 (正常)</span>
+                  </button>
+                  <button type="button" class="poop-color-btn" data-color="green" aria-pressed="false">
+                    <span class="swatch swatch-green" aria-hidden="true"></span>
+                    <span>綠色 (正常)</span>
+                  </button>
+                  <button type="button" class="poop-color-btn" data-color="brown" aria-pressed="false">
+                    <span class="swatch swatch-brown" aria-hidden="true"></span>
+                    <span>啡色 (正常)</span>
+                  </button>
+                  <button type="button" class="poop-color-btn" data-color="abnormal" aria-pressed="false">
+                    <span class="swatch swatch-pale" aria-hidden="true"></span>
+                    <span>淺白/紅 (留意)</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="form-field">
+                <label for="input-diaper-note">備註（選填，最多 120 字）</label>
+                <input
+                  id="input-diaper-note"
+                  type="text"
+                  maxlength="120"
+                  autocomplete="off"
+                  placeholder="例：份量多、有少少稀、搽咗護臀膏…"
+                >
+              </div>
+              <p id="diaper-error" class="field-error" role="alert" hidden></p>
+            </div>
+
+            <div class="submit-area">
+              <button id="btn-save-diaper" type="submit" class="btn-primary-save btn-theme-diaper">
+                ✅ 即時記錄換片
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- 模式 4：體溫與生長 -->
+        <div id="mode-health" class="mode-panel" hidden>
+          <form id="health-form" class="record-form" novalidate>
+            <div class="card-block">
+              <div class="amount-header">
+                <span class="field-label">體溫與生長量度</span>
+                <span class="field-hint">可單獨填其中 1 項儲存</span>
+              </div>
+
+              <div class="health-grid">
+                <div class="health-box">
+                  <label for="input-temp">體溫 (°C)</label>
+                  <input id="input-temp" type="text" inputmode="decimal" autocomplete="off" placeholder="例：36.8">
+                  <span id="temp-status-hint" class="health-sub">正常參考 &lt; 37.5°C</span>
+                </div>
+                <div class="health-box">
+                  <label for="input-weight">體重 (kg)</label>
+                  <input id="input-weight" type="text" inputmode="decimal" autocomplete="off" placeholder="例：4.35">
+                  <span id="weight-last-hint" class="health-sub">尚未有體重記錄</span>
+                </div>
+                <div class="health-box">
+                  <label for="input-height">身高 (cm)</label>
+                  <input id="input-height" type="text" inputmode="decimal" autocomplete="off" placeholder="例：54.5">
+                  <span id="height-last-hint" class="health-sub">尚未有身高記錄</span>
+                </div>
+                <div class="health-box">
+                  <label for="input-head">頭圍 (cm)</label>
+                  <input id="input-head" type="text" inputmode="decimal" autocomplete="off" placeholder="例：37.2">
+                  <span class="health-sub">母嬰健康院覆診用</span>
+                </div>
+              </div>
+
+              <div class="form-field">
+                <label for="input-health-note">備註（選填）</label>
+                <input
+                  id="input-health-note"
+                  type="text"
+                  maxlength="120"
+                  autocomplete="off"
+                  placeholder="例：健康院 1 個月檢查、耳探、精神好…"
+                >
+              </div>
+              <p id="health-error" class="field-error" role="alert" hidden></p>
+            </div>
+
+            <div class="submit-area">
+              <button id="btn-save-health" type="submit" class="btn-primary-save btn-theme-health">
+                ✅ 儲存體溫／生長記錄
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- 模式 5：更多（泵奶、維他命D/食藥、沖涼、打針、加固、出牙、睇醫生、自定義） -->
+        <div id="mode-more" class="mode-panel" hidden>
+          <div class="record-form">
+            <div class="card-block">
+              <div class="amount-header">
+                <span class="field-label">更多育兒記錄項目</span>
+                <button id="btn-open-custom-mgr" type="button" class="btn-mini">⚙ 管理自定義</button>
+              </div>
+              <div id="more-grid" class="more-grid" role="group" aria-label="更多記錄項目清單"></div>
+            </div>
+
+            <div id="more-active-card" class="card-block more-entry-card" hidden>
+              <div class="amount-header">
+                <strong id="more-active-title" class="field-label">記錄項目</strong>
+                <button id="btn-close-more-card" type="button" class="btn-mini" aria-label="收起項目表單">✕ 收起</button>
+              </div>
+              <form id="more-form" class="more-form" novalidate>
+                <div id="more-dynamic-fields" class="more-dynamic-fields"></div>
+                <div class="form-field">
+                  <label for="input-more-note">備註（選填，最多 120 字）</label>
+                  <input id="input-more-note" type="text" maxlength="120" autocomplete="off" placeholder="輸入補充資料（選填）">
+                </div>
+                <p id="more-error" class="field-error" role="alert" hidden></p>
+                <button id="btn-save-more" type="submit" class="btn-primary-save btn-theme-more">
+                  ✅ 即時儲存此項記錄
+                </button>
+              </form>
+            </div>
           </div>
-        </form>
+        </div>
+
+        <button id="btn-last-preview" type="button" class="last-preview-btn" aria-label="跳去過往清單查看最新記錄">
+          <span id="last-preview-text">未有記錄・按此查看過往清單</span>
+          <span aria-hidden="true">›</span>
+        </button>
       </section>
 
-      <!-- 分頁二：過往記錄 -->
-      <section
-        id="panel-history"
-        class="tab-panel"
-        role="tabpanel"
-        aria-labelledby="tab-history"
-        hidden
-      >
+      <!-- ==================== 分頁二：24H 時間線 ==================== -->
+      <section id="panel-timeline" class="tab-panel" role="tabpanel" aria-labelledby="tab-timeline" hidden>
+        <div class="date-nav-card">
+          <button id="btn-tl-prev" type="button" class="btn-mini" aria-label="前一日">◀</button>
+          <div class="date-picker-wrap">
+            <label for="input-tl-date" class="sr-only">選擇 24 小時時間線日期</label>
+            <input id="input-tl-date" type="date">
+          </div>
+          <button id="btn-tl-today" type="button" class="btn-mini btn-accent">今日</button>
+          <button id="btn-tl-next" type="button" class="btn-mini" aria-label="後一日">▶</button>
+        </div>
+
+        <div class="tl-summary-card">
+          <div class="tl-summary-text">
+            <strong id="tl-summary-line1">全日總計：奶 0ml (0次) · 瞓 0h</strong>
+            <span id="tl-summary-line2">換片 0尿 0屎</span>
+          </div>
+          <button id="btn-tl-export-png" type="button" class="btn-mini btn-solid-accent">🖼️ 匯出圖片</button>
+        </div>
+
+        <div id="tl-png-preview" class="png-preview-wrap" hidden>
+          <div class="png-actions">
+            <strong>當日 24H 時間表圖片（離線生成）</strong>
+            <button id="btn-tl-close-png" type="button" class="btn-mini">✕ 關閉</button>
+          </div>
+          <img id="tl-png-img" alt="每日 24 小時育兒時間表圖片">
+          <div class="png-actions">
+            <a id="btn-tl-download-png" class="btn-secondary" download="bb-timeline.png">⬇ 下載圖片</a>
+            <span class="helper-text">iPhone 可直接長按圖片儲存或傳去 WhatsApp</span>
+          </div>
+        </div>
+
+        <div class="tl-legend" aria-label="時間線圖例">
+          <span class="legend-item"><span class="legend-dot dot-sleep" aria-hidden="true"></span>瞓覺色帶</span>
+          <span class="legend-item"><span class="legend-dot dot-milk" aria-hidden="true"></span>食奶</span>
+          <span class="legend-item"><span class="legend-dot dot-diaper" aria-hidden="true"></span>換片</span>
+          <span class="legend-item"><span class="legend-dot dot-health" aria-hidden="true"></span>體溫/生長</span>
+          <span class="legend-item"><span class="legend-dot dot-more" aria-hidden="true"></span>更多</span>
+        </div>
+
+        <div id="tl-grid-container" class="tl-grid-card" aria-live="polite"></div>
+      </section>
+
+      <!-- ==================== 分頁三：過往清單 ==================== -->
+      <section id="panel-history" class="tab-panel" role="tabpanel" aria-labelledby="tab-history" hidden>
         <div class="history-controls">
-          <div class="filter-pills" role="group" aria-label="日期範圍篩選">
-            <button type="button" class="filter-pill" data-filter="today" aria-pressed="true">今日</button>
-            <button type="button" class="filter-pill" data-filter="yesterday" aria-pressed="false">昨日</button>
-            <button type="button" class="filter-pill" data-filter="7d" aria-pressed="false">7日</button>
-            <button type="button" class="filter-pill" data-filter="all" aria-pressed="false">全部</button>
-            <button type="button" class="filter-pill" data-filter="date" aria-pressed="false">📅 指定日子</button>
+          <div class="filter-pills" role="group" aria-label="按類別篩選">
+            <button type="button" class="hist-cat-pill" data-cat="all" aria-pressed="true">全部</button>
+            <button type="button" class="hist-cat-pill" data-cat="feed" aria-pressed="false">食奶</button>
+            <button type="button" class="hist-cat-pill" data-cat="sleep" aria-pressed="false">瞓覺</button>
+            <button type="button" class="hist-cat-pill" data-cat="diaper" aria-pressed="false">換片</button>
+            <button type="button" class="hist-cat-pill" data-cat="health" aria-pressed="false">體溫生長</button>
+            <button type="button" class="hist-cat-pill" data-cat="more" aria-pressed="false">更多</button>
+          </div>
+
+          <div class="filter-pills" role="group" aria-label="按日期範圍篩選">
+            <button type="button" class="hist-range-pill" data-range="today" aria-pressed="true">今日</button>
+            <button type="button" class="hist-range-pill" data-range="yesterday" aria-pressed="false">昨日</button>
+            <button type="button" class="hist-range-pill" data-range="7d" aria-pressed="false">7日</button>
+            <button type="button" class="hist-range-pill" data-range="all" aria-pressed="false">全部</button>
+            <button type="button" class="hist-range-pill" data-range="date" aria-pressed="false">📅 指定日子</button>
           </div>
 
           <div class="date-nav-row">
-            <button id="btn-date-prev" type="button" class="btn-mini" aria-label="前一日">◀</button>
+            <button id="btn-hist-prev" type="button" class="btn-mini" aria-label="前一日">◀</button>
             <div class="date-picker-wrap">
-              <label for="input-filter-date" class="sr-only">選擇特定日子</label>
-              <input id="input-filter-date" type="date">
+              <label for="input-hist-date" class="sr-only">選擇清單特定日子</label>
+              <input id="input-hist-date" type="date">
             </div>
-            <button id="btn-date-next" type="button" class="btn-mini" aria-label="後一日">▶</button>
-            <button id="btn-date-today" type="button" class="btn-mini">今日</button>
+            <button id="btn-hist-next" type="button" class="btn-mini" aria-label="後一日">▶</button>
+            <button id="btn-hist-today" type="button" class="btn-mini">今日</button>
             <button id="btn-open-backfill" type="button" class="btn-mini btn-accent">+ 補錄</button>
           </div>
 
@@ -222,18 +421,141 @@
 
         <div id="history-list" class="history-list" aria-live="polite"></div>
       </section>
+
+      <!-- ==================== 分頁四：統計圖表 ==================== -->
+      <section id="panel-charts" class="tab-panel" role="tabpanel" aria-labelledby="tab-charts" hidden>
+        <div class="chart-range-bar" role="group" aria-label="圖表統計天數">
+          <button type="button" class="chart-range-pill" data-days="7" aria-pressed="true">最近 7 日</button>
+          <button type="button" class="chart-range-pill" data-days="14" aria-pressed="false">最近 14 日</button>
+          <button type="button" class="chart-range-pill" data-days="30" aria-pressed="false">最近 30 日</button>
+        </div>
+
+        <div class="charts-stack">
+          <div class="chart-card">
+            <div class="chart-head">
+              <h2>每日總奶量 (ml)</h2>
+              <span id="chart-milk-avg" class="chart-badge badge-milk">平均：0 ml/日</span>
+            </div>
+            <div id="chart-milk-svg" class="chart-canvas-box"></div>
+          </div>
+
+          <div class="chart-card">
+            <div class="chart-head">
+              <h2>每日總睡眠 (小時)</h2>
+              <span id="chart-sleep-avg" class="chart-badge badge-sleep">平均：0h（夜睡＋日睡）</span>
+            </div>
+            <div class="chart-sub-legend">
+              <span><span class="legend-dot dot-sleep" aria-hidden="true"></span>夜睡 (19:00–07:00)</span>
+              <span><span class="legend-dot dot-sleep-day" aria-hidden="true"></span>日睡 (07:00–19:00)</span>
+            </div>
+            <div id="chart-sleep-svg" class="chart-canvas-box"></div>
+          </div>
+
+          <div class="chart-card">
+            <div class="chart-head">
+              <h2>體溫走勢 (°C)</h2>
+              <span id="chart-temp-latest" class="chart-badge badge-health">未有記錄</span>
+            </div>
+            <p class="helper-text">紅虛線標示 37.5°C 參考線</p>
+            <div id="chart-temp-svg" class="chart-canvas-box"></div>
+          </div>
+
+          <div class="chart-card">
+            <div class="chart-head">
+              <h2>生長趨勢曲線</h2>
+              <span id="chart-growth-latest" class="chart-badge badge-diaper">未有記錄</span>
+            </div>
+            <div class="growth-switch" role="group" aria-label="切換生長指標">
+              <button type="button" class="growth-metric-btn" data-metric="weightKg" aria-pressed="true">體重 (kg)</button>
+              <button type="button" class="growth-metric-btn" data-metric="heightCm" aria-pressed="false">身高 (cm)</button>
+              <button type="button" class="growth-metric-btn" data-metric="headCm" aria-pressed="false">頭圍 (cm)</button>
+            </div>
+            <div id="chart-growth-svg" class="chart-canvas-box"></div>
+          </div>
+
+          <div class="chart-card">
+            <div class="chart-head">
+              <h2>換片次數統計（監察水份吸收）</h2>
+            </div>
+            <p id="chart-diaper-summary" class="diaper-stat-text">未有換片記錄</p>
+          </div>
+        </div>
+      </section>
     </main>
+
+    <!-- 底部 iOS 4 分頁導覽列 -->
+    <nav class="bottom-nav" role="tablist" aria-label="主要功能分頁">
+      <button
+        id="tab-record"
+        type="button"
+        class="bottom-tab"
+        role="tab"
+        aria-selected="true"
+        aria-controls="panel-record"
+        tabindex="0"
+      >
+        <span class="tab-icon" aria-hidden="true">🍼<span id="tab-live-dot" class="tab-live-dot" hidden>●</span></span>
+        <span class="tab-text">快記</span>
+      </button>
+      <button
+        id="tab-timeline"
+        type="button"
+        class="bottom-tab"
+        role="tab"
+        aria-selected="false"
+        aria-controls="panel-timeline"
+        tabindex="-1"
+      >
+        <span class="tab-icon" aria-hidden="true">🕒</span>
+        <span class="tab-text">24H時間線</span>
+      </button>
+      <button
+        id="tab-history"
+        type="button"
+        class="bottom-tab"
+        role="tab"
+        aria-selected="false"
+        aria-controls="panel-history"
+        tabindex="-1"
+      >
+        <span class="tab-icon" aria-hidden="true">📋</span>
+        <span class="tab-text">過往清單</span>
+      </button>
+      <button
+        id="tab-charts"
+        type="button"
+        class="bottom-tab"
+        role="tab"
+        aria-selected="false"
+        aria-controls="panel-charts"
+        tabindex="-1"
+      >
+        <span class="tab-icon" aria-hidden="true">📊</span>
+        <span class="tab-text">圖表統計</span>
+      </button>
+    </nav>
   </div>
 
-  <!-- 編輯／補錄彈窗 -->
+  <!-- ==================== 編輯／補錄彈窗 ==================== -->
   <div id="modal-edit" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-edit-title" hidden>
     <div class="modal-card">
       <div class="modal-header">
-        <h2 id="modal-edit-title">補錄食奶記錄</h2>
-        <button id="btn-close-edit" type="button" class="btn-close-modal" aria-label="關閉視窗">✕</button>
+        <h2 id="modal-edit-title">補錄記錄</h2>
+        <button id="btn-close-edit" type="button" class="btn-close-modal" aria-label="關閉編輯視窗">✕</button>
       </div>
       <form id="edit-form" class="modal-body" novalidate>
         <input id="edit-id" type="hidden">
+
+        <div class="form-field">
+          <label for="edit-category">記錄類別</label>
+          <select id="edit-category">
+            <option value="feed">食奶</option>
+            <option value="sleep">瞓覺</option>
+            <option value="diaper">換片</option>
+            <option value="health">體溫與生長</option>
+            <option value="more">更多項目</option>
+          </select>
+        </div>
 
         <div class="modal-grid-2">
           <div class="form-field">
@@ -241,31 +563,12 @@
             <input id="edit-date" type="date" required>
           </div>
           <div class="form-field">
-            <label for="edit-time">完成時間</label>
+            <label for="edit-time">時間（或結束時間）</label>
             <input id="edit-time" type="time" required>
           </div>
         </div>
 
-        <div class="modal-grid-2">
-          <div class="form-field">
-            <label for="edit-ml">奶量 (ml)</label>
-            <input id="edit-ml" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="例：90">
-          </div>
-          <div class="form-field">
-            <label for="edit-duration">食奶時長 (分鐘，可留空)</label>
-            <input id="edit-duration" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="例：15">
-          </div>
-        </div>
-
-        <div class="form-field">
-          <label for="edit-milk-type">奶類</label>
-          <select id="edit-milk-type">
-            <option value="formula">配方奶</option>
-            <option value="breast_bottle">母乳瓶餵</option>
-            <option value="mixed">混合</option>
-            <option value="direct">親餵</option>
-          </select>
-        </div>
+        <div id="edit-dynamic-fields" class="more-dynamic-fields"></div>
 
         <div class="form-field">
           <label for="edit-note">備註（最多 120 字）</label>
@@ -282,72 +585,149 @@
     </div>
   </div>
 
-  <!-- 分享／匯出／匯入／自動備份彈窗 -->
+  <!-- ==================== 5 人 Google Sheets 免費同步彈窗 ==================== -->
+  <div id="modal-sync" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-sync-title" hidden>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="modal-sync-title">☁️ 5 人免費雲端同步 (Google Sheets)</h2>
+        <button id="btn-close-sync" type="button" class="btn-close-modal" aria-label="關閉同步設定視窗">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="sync-status-box" class="sync-status-box">
+          目前為純離線單機模式（無須上網亦完全可用）。
+        </div>
+
+        <div class="share-section">
+          <span class="section-subtitle">方法 A：主設定人貼上 Google Apps Script 網址</span>
+          <div class="form-field">
+            <label for="input-sync-url">Google 網頁應用程式網址 (exec URL)</label>
+            <input id="input-sync-url" type="url" autocomplete="off" placeholder="https://script.google.com/macros/s/.../exec">
+          </div>
+          <div class="modal-grid-2">
+            <div class="form-field">
+              <label for="input-sync-secret">家庭同步密碼</label>
+              <input id="input-sync-secret" type="password" autocomplete="off" placeholder="與 Code.gs 一致">
+            </div>
+            <div class="form-field">
+              <label for="input-sync-device">裝置名稱（選填）</label>
+              <input id="input-sync-device" type="text" maxlength="20" autocomplete="off" placeholder="例：媽媽手機">
+            </div>
+          </div>
+          <div class="share-btn-grid">
+            <button id="btn-save-sync-cfg" type="button" class="btn-primary">儲存並立即同步</button>
+            <button id="btn-sync-now" type="button" class="btn-secondary">🔄 立即同步</button>
+          </div>
+          <div class="share-btn-grid">
+            <button id="btn-copy-invite" type="button" class="btn-action">📩 複製家庭邀請碼</button>
+            <button id="btn-disconnect-sync" type="button" class="btn-secondary">停用雲端同步</button>
+          </div>
+        </div>
+
+        <div class="share-section">
+          <span class="section-subtitle">方法 B：其餘 4 位家人一鍵連線</span>
+          <div class="form-field">
+            <label for="input-invite-code">貼上家庭邀請碼 (BBSYNC1:...)</label>
+            <div class="sync-row">
+              <textarea id="input-invite-code" rows="2" placeholder="貼上 WhatsApp 收到嘅家庭邀請碼…"></textarea>
+              <button id="btn-apply-invite" type="button" class="btn-primary">連線</button>
+            </div>
+          </div>
+          <p class="helper-text">連線後離線照樣記到，一返到有網即自動補傳；開始瞓覺／餵奶計時亦會跨 5 部手機自動交接。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 分享／備份／離線合併彈窗 ==================== -->
   <div id="modal-share" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-share-title" hidden>
     <div class="modal-card">
       <div class="modal-header">
-        <h2 id="modal-share-title">離線分享與備份</h2>
-        <button id="btn-close-share" type="button" class="btn-close-modal" aria-label="關閉視窗">✕</button>
+        <h2 id="modal-share-title">📤 分享、匯出與本機備份</h2>
+        <button id="btn-close-share" type="button" class="btn-close-modal" aria-label="關閉分享視窗">✕</button>
       </div>
       <div class="modal-body">
         <div class="share-section">
-          <span class="section-subtitle">1. 選擇分享範圍</span>
-          <div class="share-range-pills" role="group" aria-label="分享日期範圍">
-            <button type="button" class="share-pill" data-range="today" aria-pressed="true">僅今日</button>
-            <button type="button" class="share-pill" data-range="3d" aria-pressed="false">最近 3 日</button>
-            <button type="button" class="share-pill" data-range="selected" aria-pressed="false">指定日子</button>
-            <button type="button" class="share-pill" data-range="all" aria-pressed="false">全部記錄</button>
+          <span class="section-subtitle">1. 選擇分享／匯出範圍</span>
+          <div class="share-range-pills" role="group" aria-label="分享範圍">
+            <button type="button" class="share-range-pill" data-range="today" aria-pressed="true">僅今日</button>
+            <button type="button" class="share-range-pill" data-range="3d" aria-pressed="false">最近 3 日</button>
+            <button type="button" class="share-range-pill" data-range="selected" aria-pressed="false">目前所選日子</button>
+            <button type="button" class="share-range-pill" data-range="all" aria-pressed="false">全部記錄</button>
           </div>
           <p id="share-range-info" class="helper-text"></p>
         </div>
 
         <div class="share-section">
-          <span class="section-subtitle">2. 傳送畀家人／陪月／醫生</span>
+          <span class="section-subtitle">2. 傳送畀家人／陪月／母嬰健康院</span>
           <div class="share-btn-grid">
             <button id="btn-copy-text" type="button" class="btn-action">💬 複製文字</button>
             <button id="btn-native-share" type="button" class="btn-action">📲 系統分享</button>
-            <button id="btn-export-png" type="button" class="btn-action">🖼️ 生成 PNG 圖片</button>
+            <button id="btn-export-png-share" type="button" class="btn-action">🖼️ 生成當日時間表圖</button>
             <button id="btn-export-csv" type="button" class="btn-action">📊 匯出 CSV</button>
           </div>
-          <div id="png-preview-wrap" class="png-preview-wrap" hidden>
-            <img id="png-preview-img" alt="初生嬰兒食奶時間表圖片預覽">
+          <div id="share-png-wrap" class="png-preview-wrap" hidden>
+            <img id="share-png-img" alt="每日育兒時間表圖片預覽">
             <div class="png-actions">
-              <a id="btn-download-png" class="btn-secondary" download="bb-milk-log.png">⬇ 下載圖片</a>
-              <span class="helper-text">iPhone 亦可長按上方圖片儲存或傳送</span>
+              <a id="btn-share-download-png" class="btn-secondary" download="bb-schedule.png">⬇ 下載圖片</a>
+              <span class="helper-text">iPhone 可長按圖片儲存或傳送</span>
             </div>
           </div>
         </div>
 
         <div class="share-section">
-          <span class="section-subtitle">3. 備份與家人離線同步 (JSON)</span>
+          <span class="section-subtitle">3. 本機備份與離線合併 (JSON)</span>
           <div class="share-btn-grid">
             <button id="btn-export-json" type="button" class="btn-action">💾 匯出 JSON 備份</button>
-            <button id="btn-copy-sync" type="button" class="btn-action">🔄 複製同步碼</button>
+            <button id="btn-copy-offline-sync" type="button" class="btn-action">🔄 複製離線同步碼</button>
           </div>
-
-          <div class="import-box">
-            <label for="input-import-file" class="field-label">從 JSON 備份檔匯入合併</label>
+          <div class="form-field">
+            <label for="input-import-file">從 JSON 備份檔匯入合併</label>
             <input id="input-import-file" type="file" accept=".json,application/json">
           </div>
-
-          <div class="import-box">
-            <label for="input-sync-code" class="field-label">貼上家人同步碼合併（自動去重）</label>
+          <div class="form-field">
+            <label for="input-offline-sync">貼上離線同步碼或 JSON 合併</label>
             <div class="sync-row">
-              <textarea id="input-sync-code" rows="2" placeholder="貼上同步碼或 JSON 內容…"></textarea>
-              <button id="btn-import-sync" type="button" class="btn-secondary">匯入</button>
+              <textarea id="input-offline-sync" rows="2" placeholder="貼上 BMV2:... 同步碼或 JSON…"></textarea>
+              <button id="btn-import-offline-sync" type="button" class="btn-secondary">匯入</button>
             </div>
           </div>
-
           <div class="backup-box">
             <p id="auto-backup-info" class="helper-text">自動備份：尚未建立</p>
-            <button id="btn-restore-backup" type="button" class="btn-secondary">🛡 還原最近自動備份</button>
+            <button id="btn-restore-backup" type="button" class="btn-secondary">🛡 還原自動備份</button>
           </div>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- 通用確認彈窗（取代瀏覽器原生 confirm，確保 iOS PWA 穩定） -->
+  <!-- ==================== 自定義項目管理彈窗 ==================== -->
+  <div id="modal-custom" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-custom-title" hidden>
+    <div class="modal-card modal-compact">
+      <div class="modal-header">
+        <h2 id="modal-custom-title">⚙ 管理「更多」自定義項目</h2>
+        <button id="btn-close-custom" type="button" class="btn-close-modal" aria-label="關閉自定義管理視窗">✕</button>
+      </div>
+      <div class="modal-body">
+        <form id="custom-add-form" class="more-form" novalidate>
+          <div class="modal-grid-2">
+            <div class="form-field">
+              <label for="input-custom-name">項目名稱</label>
+              <input id="input-custom-name" type="text" maxlength="16" autocomplete="off" placeholder="例：Tummy Time">
+            </div>
+            <div class="form-field">
+              <label for="input-custom-emoji">圖示 (選填)</label>
+              <input id="input-custom-emoji" type="text" maxlength="4" autocomplete="off" placeholder="例：☀️">
+            </div>
+          </div>
+          <p id="custom-error" class="field-error" role="alert" hidden></p>
+          <button type="submit" class="btn-primary">＋ 新增自定義按鈕</button>
+        </form>
+        <div id="custom-items-list" class="custom-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 通用無障礙確認彈窗 ==================== -->
   <div id="modal-confirm" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-confirm-title" hidden>
     <div class="modal-card modal-compact">
       <div class="modal-header">
@@ -364,12 +744,19 @@
     </div>
   </div>
 
-  <!-- Toast 訊息與復原列 -->
+  <!-- Toast 通知＋8 秒復原列 -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden>
     <span id="toast-msg"></span>
     <button id="toast-undo" type="button" class="toast-undo-btn" hidden>復原</button>
   </div>
 
+  <!-- 改良隔離架構：按依賴順序平層載入（零打包工具、零外部套件） -->
+  <script src="./core.js" defer></script>
+  <script src="./sync.js" defer></script>
+  <script src="./page-record.js" defer></script>
+  <script src="./page-timeline.js" defer></script>
+  <script src="./page-history.js" defer></script>
+  <script src="./page-charts.js" defer></script>
   <script src="./app.js" defer></script>
 </body>
 </html>

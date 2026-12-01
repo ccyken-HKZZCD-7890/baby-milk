@@ -1,0 +1,201 @@
+/* ==========================================================================
+   BB成長記錄表 — sync.js（獨立 Google Sheets 免費 5 人同步模組）
+   離線優先：先存本機，有網自動補傳；支援跨手機計時交接與軟刪除同步
+   ========================================================================== */
+(function (global) {
+  'use strict';
+
+  function createSyncEngine(deps) {
+    const Core = deps.Core;
+    const storage = deps.storage;
+    const getState = deps.getState;
+    const onMerged = deps.onMerged;
+    const onStatusChange = deps.onStatusChange;
+
+    let syncing = false;
+    let intervalId = null;
+    let debounceTimer = null;
+    let lastError = '';
+
+    function isConfigured(cfg) {
+      const c = cfg || storage.loadSyncConfig();
+      return Boolean(c.url && /^https:\/\/script\.google\.com\//.test(c.url) && c.secret);
+    }
+
+    function emitStatus(state, text) {
+      if (typeof onStatusChange === 'function') {
+        onStatusChange({ state: state, text: text, lastError: lastError });
+      }
+    }
+
+    function refreshBadge() {
+      const cfg = storage.loadSyncConfig();
+      if (!isConfigured(cfg)) {
+        emitStatus('offline', '單機離線');
+        return;
+      }
+      if (syncing) {
+        emitStatus('syncing', '同步中…');
+        return;
+      }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        emitStatus('pending', cfg.dirty ? '離線待傳' : '離線');
+        return;
+      }
+      if (lastError) {
+        emitStatus('error', '同步異常');
+        return;
+      }
+      if (cfg.dirty) {
+        emitStatus('pending', '待補傳');
+        return;
+      }
+      emitStatus('synced', '已同步');
+    }
+
+    function markDirtyAndSchedule() {
+      const cfg = storage.loadSyncConfig();
+      if (!isConfigured(cfg)) return;
+      cfg.dirty = true;
+      storage.saveSyncConfig(cfg);
+      refreshBadge();
+
+      if (debounceTimer) window.clearTimeout(debounceTimer);
+      debounceTimer = window.setTimeout(function () {
+        syncNow({ silent: true });
+      }, 900);
+    }
+
+    async function syncNow(opts) {
+      const options = opts || {};
+      const cfg = storage.loadSyncConfig();
+      if (!isConfigured(cfg)) {
+        refreshBadge();
+        return { ok: false, reason: 'not_configured', error: '尚未設定 Google 同步網址或密碼' };
+      }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        refreshBadge();
+        return { ok: false, reason: 'offline', error: '目前處於離線狀態，已暫存於手機，連網後會自動補傳' };
+      }
+      if (syncing) {
+        return { ok: false, reason: 'busy', error: '正在同步中…' };
+      }
+
+      syncing = true;
+      lastError = '';
+      refreshBadge();
+
+      try {
+        const snapshot = getState();
+        const payload = {
+          secret: cfg.secret,
+          deviceName: cfg.deviceName || '未命名裝置',
+          clientTime: Date.now(),
+          records: snapshot.records,
+          timers: snapshot.timers,
+          customTypes: snapshot.customTypes
+        };
+
+        // Use text/plain to prevent CORS preflight rejection on Google Apps Script Web Apps
+        const response = await fetch(cfg.url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload),
+          redirect: 'follow'
+        });
+
+        if (!response.ok) {
+          throw new Error('HTTP ' + response.status);
+        }
+
+        const data = await response.json();
+        if (!data || !data.ok) {
+          throw new Error((data && data.error) || '伺服器回應格式無效');
+        }
+
+        const latestLocal = getState();
+        const mergedRecs = Core.mergeRecordsById(latestLocal.records, data.records || []);
+        const mergedTimers = Core.mergeTimers(latestLocal.timers, data.timers || {});
+        const mergedCustom = Core.mergeCustomTypes(latestLocal.customTypes, data.customTypes || []);
+
+        cfg.lastSyncAt = Date.now();
+        cfg.dirty = false;
+        storage.saveSyncConfig(cfg);
+
+        if (typeof onMerged === 'function') {
+          onMerged({
+            records: mergedRecs.records,
+            timers: mergedTimers,
+            customTypes: mergedCustom,
+            added: mergedRecs.added,
+            updated: mergedRecs.updated,
+            silent: Boolean(options.silent)
+          });
+        }
+
+        syncing = false;
+        lastError = '';
+        refreshBadge();
+        return { ok: true, added: mergedRecs.added, updated: mergedRecs.updated };
+      } catch (err) {
+        syncing = false;
+        lastError = err && err.message ? err.message : '網路或權限錯誤';
+        refreshBadge();
+        return { ok: false, reason: 'network', error: lastError };
+      }
+    }
+
+    function startAutoSync() {
+      if (intervalId) window.clearInterval(intervalId);
+      intervalId = window.setInterval(function () {
+        if (!document.hidden && isConfigured()) {
+          syncNow({ silent: true });
+        }
+      }, 30000);
+
+      window.addEventListener('online', function () {
+        refreshBadge();
+        if (isConfigured()) {
+          syncNow({ silent: true });
+        }
+      });
+
+      window.addEventListener('offline', function () {
+        refreshBadge();
+      });
+
+      document.addEventListener('visibilitychange', function () {
+        if (!document.hidden && isConfigured()) {
+          syncNow({ silent: true });
+        }
+      });
+
+      refreshBadge();
+      if (isConfigured()) {
+        syncNow({ silent: true });
+      }
+    }
+
+    return {
+      isConfigured: isConfigured,
+      getConfig: function () { return storage.loadSyncConfig(); },
+      saveConfig: function (nextCfg) {
+        storage.saveSyncConfig(nextCfg);
+        lastError = '';
+        refreshBadge();
+      },
+      disconnect: function () {
+        storage.saveSyncConfig({ url: '', secret: '', deviceName: '', lastSyncAt: 0, dirty: false });
+        lastError = '';
+        refreshBadge();
+      },
+      markDirtyAndSchedule: markDirtyAndSchedule,
+      syncNow: syncNow,
+      startAutoSync: startAutoSync,
+      refreshBadge: refreshBadge,
+      getLastError: function () { return lastError; }
+    };
+  }
+
+  global.BabySync = { createSyncEngine: createSyncEngine };
+})(typeof window !== 'undefined' ? window : globalThis);

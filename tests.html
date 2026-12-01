@@ -3,48 +3,38 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>BB食奶記錄表 — 自動化測試套件</title>
+  <title>BB成長記錄表 — 自動化測試套件 (v3)</title>
   <style>
     body {
       font-family: -apple-system, BlinkMacSystemFont, "PingFang HK", sans-serif;
-      max-width: 760px;
-      margin: 24px auto;
-      padding: 0 16px 40px;
-      background: #fff7f0;
-      color: #2a1f1a;
-      line-height: 1.5;
+      max-width: 780px; margin: 24px auto; padding: 0 16px 40px;
+      background: #fff7f0; color: #2a1f1a; line-height: 1.5;
     }
     h1 { font-size: 1.35rem; margin-bottom: 6px; }
     .summary {
-      padding: 12px 14px;
-      border-radius: 12px;
-      font-weight: 700;
-      margin: 14px 0 18px;
+      padding: 12px 14px; border-radius: 12px; font-weight: 800; margin: 14px 0 18px;
       border: 2px solid transparent;
     }
     .summary.pass { background: #e3f5eb; color: #1f7a4c; border-color: #1f7a4c; }
-    .summary.fail { background: #fdeaea; color: #b83227; border-color: #b83227; }
+    .summary.fail { background: #fdeaea; color: #c03528; border-color: #c03528; }
     ul { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
     li {
-      background: #ffffff;
-      border: 1px solid #e7d5c6;
-      border-radius: 10px;
-      padding: 10px 12px;
-      font-size: 0.92rem;
+      background: #ffffff; border: 1px solid #e7d5c6; border-radius: 10px;
+      padding: 10px 12px; font-size: 0.9rem;
     }
     li.pass { border-left: 5px solid #1f7a4c; }
-    li.fail { border-left: 5px solid #b83227; background: #fff5f5; }
-    .err { display: block; margin-top: 4px; font-family: ui-monospace, monospace; font-size: 0.82rem; color: #b83227; }
+    li.fail { border-left: 5px solid #c03528; background: #fff5f5; }
+    .err { display: block; margin-top: 4px; font-family: ui-monospace, monospace; font-size: 0.82rem; color: #c03528; }
     a { color: #c9622e; font-weight: 700; }
   </style>
 </head>
 <body>
-  <h1>🧪 BB食奶記錄表 — 單元測試套件</h1>
-  <p><a href="./index.html">← 返回初生嬰兒食奶記錄表</a></p>
+  <h1>🧪 BB成長記錄表（改良隔離架構 v3）— 單元測試套件</h1>
+  <p><a href="./index.html">← 返回 BB成長記錄表</a></p>
   <div id="test-summary" class="summary" role="status" aria-live="polite">測試執行中…</div>
   <ul id="test-results"></ul>
 
-  <script src="./app.js"></script>
+  <script src="./core.js"></script>
   <script src="./tests.js"></script>
 </body>
 </html>

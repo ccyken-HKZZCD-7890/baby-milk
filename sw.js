@@ -1,10 +1,16 @@
-/* Service Worker for 初生嬰兒食奶記錄表 (Offline-first App Shell) */
-const CACHE_NAME = 'baby-milk-shell-v2';
+/* Service Worker for BB成長記錄表 (改良隔離架構 v3) */
+const CACHE_NAME = 'baby-tracker-shell-v3';
 const APP_SHELL_ASSETS = [
   './',
   './index.html',
   './styles.css',
+  './core.js',
+  './sync.js',
   './app.js',
+  './page-record.js',
+  './page-timeline.js',
+  './page-history.js',
+  './page-charts.js',
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png',
@@ -23,7 +29,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) =>
       Promise.all(
         keys
-          .filter((key) => key.startsWith('baby-milk-shell-') && key !== CACHE_NAME)
+          .filter((key) => (key.startsWith('baby-tracker-shell-') || key.startsWith('baby-milk-shell-')) && key !== CACHE_NAME)
           .map((key) => caches.delete(key))
       )
     )
@@ -36,9 +42,9 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
+  // Never intercept cross-origin requests (e.g., Google Apps Script sync)
   if (url.origin !== self.location.origin) return;
 
-  // Navigation requests: network-first with instant cache fallback so offline/airplane mode always opens
   if (req.mode === 'navigate') {
     event.respondWith(
       fetch(req)
@@ -54,7 +60,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Static assets: stale-while-revalidate / cache-first fallback
   event.respondWith(
     caches.match(req).then((cached) => {
       const networkFetch = fetch(req)
