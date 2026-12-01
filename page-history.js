@@ -401,7 +401,7 @@
         dom.editNote.value = '';
         renderEditDynamicFields(cat, null);
       }
-      ctx.openModal(dom.modalEdit, dom.editDate);
+      ctx.openModal(dom.modalEdit, dom.editTime);
     }
 
     dom.editCategory.addEventListener('change', function () {

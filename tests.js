@@ -269,6 +269,34 @@
     assertEqual(tlDec1.summary.totalMilkMl, 180, 'Milk ml counted once on Dec 1');
   });
 
+
+  /* 14. Unified 24H lane: solo sleep takes 100% width; only overlapping activity splits side-by-side */
+  test('14. Unified 24H lane: solo sleep spans 100% (colCount=1), overlapping sleep+feed splits 50/50 (colCount=2)', function () {
+    const s1Start = new Date(2026, 11, 1, 6, 46, 0).getTime();
+    const s1End = new Date(2026, 11, 1, 7, 46, 0).getTime();
+    const s2Start = new Date(2026, 11, 1, 13, 0, 0).getTime();
+    const s2End = new Date(2026, 11, 1, 15, 0, 0).getTime();
+    const overlapDiaper = new Date(2026, 11, 1, 14, 0, 0).getTime();
+
+    const recs = [
+      Core.normalizeRecord({ id: 'solo-sleep', category: 'sleep', startTime: s1Start, endTime: s1End, timestamp: s1End, durationSec: 3600 }),
+      Core.normalizeRecord({ id: 'shared-sleep', category: 'sleep', startTime: s2Start, endTime: s2End, timestamp: s2End, durationSec: 7200 }),
+      Core.normalizeRecord({ id: 'overlap-diaper', category: 'diaper', diaperType: 'wet', timestamp: overlapDiaper })
+    ];
+
+    const tl = Core.getTimelineDataForDate(recs, '2026-12-01');
+    const laidOut = Core.layoutTimelineEvents(tl.events, 44);
+    const solo = laidOut.find(function (x) { return x.ev.record.id === 'solo-sleep'; });
+    const shared = laidOut.find(function (x) { return x.ev.record.id === 'shared-sleep'; });
+    const diaper = laidOut.find(function (x) { return x.ev.record.id === 'overlap-diaper'; });
+
+    assertEqual(solo.colCount, 1, 'Solo sleep must take 100% full width');
+    assertEqual(solo.heightPx, 44, '1-hour sleep fills exact 44px');
+    assertEqual(shared.colCount, 2, 'Sleep with overlapping activity splits to 50%');
+    assertEqual(diaper.colCount, 2, 'Overlapping diaper shares row at 50%');
+    assert(shared.colIndex !== diaper.colIndex, 'Overlapping items sit side-by-side');
+  });
+
   function runAll() {
     let passed = 0, failed = 0;
     const results = [];

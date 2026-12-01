@@ -531,7 +531,7 @@ button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-colo
 }
 
 .tl-col-head {
-  display: grid; grid-template-columns: 44px 84px 1fr; gap: 6px;
+  display: grid; grid-template-columns: 44px 1fr; gap: 8px;
   padding-bottom: 6px; margin-bottom: 6px; border-bottom: 1px solid var(--border);
   font-size: 0.72rem; font-weight: 800; color: var(--text-muted);
 }
@@ -552,17 +552,10 @@ button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-colo
   font-family: var(--font-mono); font-size: 0.7rem; font-weight: 700; color: var(--text-muted);
 }
 
-.tl-sleep-lane { position: absolute; top: 0; bottom: 0; left: 48px; width: 82px; border-left: 1.5px solid var(--border-strong); padding-left: 4px; }
-.tl-event-lane { position: absolute; top: 0; bottom: 0; left: 136px; right: 2px; }
-
-.tl-sleep-block {
-  position: absolute; left: 4px; right: 2px; border-radius: 8px; padding: 3px 4px;
-  color: #ffffff; font-size: 0.68rem; font-weight: 700; line-height: 1.2;
-  display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center;
-  overflow: hidden;
+.tl-unified-lane {
+  position: absolute; top: 0; bottom: 0; left: 48px; right: 2px;
+  border-left: 1.5px solid var(--border-strong);
 }
-.tl-sleep-block.night { background: var(--sleep); }
-.tl-sleep-block.nap { background: var(--sleep-day); }
 
 .tl-event-pill {
   position: absolute; min-height: 24px; padding: 3px 6px;
@@ -584,6 +577,31 @@ button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-colo
   font-size: 0.67rem; color: var(--text-muted); font-weight: 600;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%;
 }
+.tl-event-pill.cat-sleep {
+  background: #6780c7;
+  border-color: #4a5d9e;
+  border-left-color: #32427a;
+  color: #ffffff;
+}
+.tl-event-pill.cat-sleep.sleep-night {
+  background: #4a5d9e;
+  border-color: #32427a;
+  border-left-color: #24305c;
+  color: #ffffff;
+}
+[data-theme="dark"] .tl-event-pill.cat-sleep {
+  background: #4b61a6;
+  border-color: #7b93db;
+  border-left-color: #9cb2f2;
+  color: #ffffff;
+}
+[data-theme="dark"] .tl-event-pill.cat-sleep.sleep-night {
+  background: #364882;
+  border-color: #6b84cf;
+  border-left-color: #8fa6eb;
+  color: #ffffff;
+}
+.tl-event-pill.cat-sleep .tl-ev-sub { color: rgba(255, 255, 255, 0.85); }
 .tl-event-pill.cat-diaper { border-left-color: var(--diaper); background: var(--diaper-soft); }
 .tl-event-pill.cat-health { border-left-color: var(--health); background: var(--health-soft); }
 .tl-event-pill.cat-more { border-left-color: var(--more); background: var(--more-soft); }
@@ -827,9 +845,8 @@ button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-colo
   .timer-controls { justify-content: flex-end; }
   .milk-type-row, .health-grid, .modal-grid-2, .share-btn-grid { grid-template-columns: 1fr; }
   .more-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .tl-col-head { grid-template-columns: 40px 68px 1fr; }
-  .tl-sleep-lane { left: 42px; width: 68px; }
-  .tl-event-lane { left: 114px; }
+  .tl-col-head { grid-template-columns: 40px 1fr; }
+  .tl-unified-lane { left: 42px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -501,10 +501,29 @@
         const segs = splitSleepByLocalDay(r);
         for (let s = 0; s < segs.length; s += 1) {
           if (segs[s].dateKey === dateKey) {
-            sleepSegments.push(segs[s]);
-            totalSleepSec += segs[s].durationSec;
-            nightSleepSec += segs[s].nightSec;
-            daySleepSec += segs[s].daySec;
+            const seg = segs[s];
+            sleepSegments.push(seg);
+            totalSleepSec += seg.durationSec;
+            nightSleepSec += seg.nightSec;
+            daySleepSec += seg.daySec;
+
+            const sleepTag = seg.isCrossFromPrev
+              ? '跨夜續瞓'
+              : (seg.isCrossToNext ? '入夜拆段' : (seg.sleepKind === 'night' ? '夜睡' : '小睡'));
+            events.push({
+              record: r,
+              isSleep: true,
+              sleepKind: seg.sleepKind,
+              hasDuration: true,
+              startHour: seg.startHour,
+              endHour: seg.endHour,
+              hourFloat: seg.startHour,
+              durationSec: seg.durationSec,
+              timeLabel: seg.startLabel + '–' + seg.endLabel,
+              isCrossFromPrev: seg.isCrossFromPrev,
+              isCrossToNext: seg.isCrossToNext,
+              shortText: sleepTag + ' · ' + formatDurationLabel(seg.durationSec)
+            });
           }
         }
       } else if (r.category === 'feed' && Number.isFinite(r.startTime) && Number.isFinite(r.endTime) && r.endTime > r.startTime) {
