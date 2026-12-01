@@ -298,9 +298,9 @@
   });
 
 
-  /* 15. Semantic versioning (v0.7) & storage schema key preservation */
-  test('15. App version is v0.7 while preserving storage key baby-tracker.records.v2 so existing data stays intact', function () {
-    assertEqual(Core.APP_VERSION, 'v0.7', 'APP_VERSION must be v0.7');
+  /* 15. Semantic versioning (v0.8) & storage schema key preservation */
+  test('15. App version is v0.8 while preserving storage key baby-tracker.records.v2 so existing data stays intact', function () {
+    assertEqual(Core.APP_VERSION, 'v0.8', 'APP_VERSION must be v0.8');
     assertEqual(Core.STORAGE_KEY, 'baby-tracker.records.v2', 'STORAGE_KEY must stay backward-compatible');
   });
 
@@ -366,6 +366,22 @@
     });
     assertEqual(editedBf.feedMode, 'breast');
     assertEqual(editedBf.breastSide, 'right');
+  });
+
+
+  /* 18. v0.8 day diaper photo gallery query: filters target day, skips non-photo & deleted records, sorts earliest->latest */
+  test('18. v0.8 getDiaperPhotosForDate returns only active diaper records with photos for that day sorted earliest to latest', function () {
+    const recs = [
+      Core.normalizeRecord({ id: 'p-late', category: 'diaper', diaperType: 'dirty', poopColor: 'yellow', photoId: 'ph_2', timestamp: new Date(2026, 11, 1, 16, 30).getTime() }),
+      Core.normalizeRecord({ id: 'p-early', category: 'diaper', diaperType: 'wet', urineColor: 'dark_yellow', photoId: 'ph_1', timestamp: new Date(2026, 11, 1, 8, 15).getTime() }),
+      Core.normalizeRecord({ id: 'p-nophoto', category: 'diaper', diaperType: 'wet', timestamp: new Date(2026, 11, 1, 11, 0).getTime() }),
+      Core.normalizeRecord({ id: 'p-deleted', category: 'diaper', diaperType: 'dirty', photoId: 'ph_del', deletedAt: 1764579999000, timestamp: new Date(2026, 11, 1, 12, 0).getTime() }),
+      Core.normalizeRecord({ id: 'p-otherday', category: 'diaper', diaperType: 'both', photoId: 'ph_prev', timestamp: new Date(2026, 10, 30, 14, 0).getTime() })
+    ];
+    const dec1Photos = Core.getDiaperPhotosForDate(recs, '2026-12-01');
+    assertEqual(dec1Photos.length, 2, 'Should include only 2 active photo diapers on 2026-12-01');
+    assertEqual(dec1Photos[0].id, 'p-early', 'Earliest photo first');
+    assertEqual(dec1Photos[1].id, 'p-late', 'Latest photo second');
   });
 
   function runAll() {

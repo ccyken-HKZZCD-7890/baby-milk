@@ -27,7 +27,7 @@
       <div class="brand">
         <span class="brand-icon" aria-hidden="true">🍼</span>
         <h1 class="brand-title">BB成長記錄表</h1>
-        <span id="app-version-badge" class="version-badge" aria-label="目前版本 v0.7">v0.7</span>
+        <span id="app-version-badge" class="version-badge" aria-label="目前版本 v0.8">v0.8</span>
       </div>
       <div class="header-actions">
         <button id="btn-open-sync" type="button" class="icon-btn" aria-label="設定或執行多人雲端同步">
@@ -488,7 +488,12 @@
             <button id="btn-open-backfill" type="button" class="btn-mini btn-accent">+ 補錄</button>
           </div>
 
-          <div id="history-summary" class="history-summary" aria-live="polite"></div>
+          <div class="history-summary-row">
+            <div id="history-summary" class="history-summary" aria-live="polite"></div>
+            <button id="btn-hist-day-photos" type="button" class="btn-mini btn-diaper-gallery" aria-label="一次過查看當日全部換片相片">
+              📷 當日換片相
+            </button>
+          </div>
         </div>
 
         <div id="history-list" class="history-list" aria-live="polite"></div>
@@ -799,7 +804,33 @@
     </div>
   </div>
 
-  <div id="modal-photo" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-photo-title" hidden>
+  <!-- ==================== 當日全部換片相簿彈窗（覆診／檢查專用） ==================== -->
+  <div id="modal-photo-gallery" class="modal-backdrop modal-layer-gallery" role="dialog" aria-modal="true" aria-labelledby="modal-gallery-title" hidden>
+    <div class="modal-card modal-gallery-card">
+      <div class="modal-header">
+        <h2 id="modal-gallery-title">📷 當日換片相簿</h2>
+        <button id="btn-close-gallery" type="button" class="btn-close-modal" aria-label="關閉當日換片相簿">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="date-nav-row">
+          <button id="btn-gal-prev" type="button" class="btn-mini" aria-label="前一日換片相">◀</button>
+          <div class="date-picker-wrap">
+            <label for="input-gal-date" class="sr-only">選擇換片相簿日期</label>
+            <input id="input-gal-date" type="date">
+          </div>
+          <button id="btn-gal-today" type="button" class="btn-mini btn-accent">今日</button>
+          <button id="btn-gal-next" type="button" class="btn-mini" aria-label="後一日換片相">▶</button>
+        </div>
+        <p id="gallery-summary" class="helper-text" aria-live="polite"></p>
+        <div id="gallery-list" class="gallery-list"></div>
+        <div class="modal-footer">
+          <button id="btn-gallery-done" type="button" class="btn-primary">關閉</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-photo" class="modal-backdrop modal-layer-photo" role="dialog" aria-modal="true" aria-labelledby="modal-photo-title" hidden>
     <div class="modal-card modal-compact">
       <div class="modal-header">
         <h2 id="modal-photo-title">📷 換片相片</h2>
@@ -818,7 +849,7 @@
   </div>
 
   <!-- ==================== 通用無障礙確認彈窗 ==================== -->
-  <div id="modal-confirm" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-confirm-title" hidden>
+  <div id="modal-confirm" class="modal-backdrop modal-layer-confirm" role="dialog" aria-modal="true" aria-labelledby="modal-confirm-title" hidden>
     <div class="modal-card modal-compact">
       <div class="modal-header">
         <h2 id="modal-confirm-title">確認操作</h2>

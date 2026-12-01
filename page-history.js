@@ -26,7 +26,8 @@
       pendingPhoto: null // { photoId, dataUrl, mimeType }
     };
     let editFeedSide = 'left';
-    let photoLoadToken = 0;
+    let galleryDateKey = Core.toLocalDateKey(Date.now());
+    let galleryLoadToken = 0;
 
     const dom = {
       catPills: Array.from(document.querySelectorAll('.hist-cat-pill')),
@@ -37,7 +38,19 @@
       btnToday: document.getElementById('btn-hist-today'),
       btnOpenBackfill: document.getElementById('btn-open-backfill'),
       summary: document.getElementById('history-summary'),
+      btnDayPhotos: document.getElementById('btn-hist-day-photos'),
       list: document.getElementById('history-list'),
+
+      // Day Diaper Photo Gallery Modal
+      modalGallery: document.getElementById('modal-photo-gallery'),
+      btnCloseGallery: document.getElementById('btn-close-gallery'),
+      btnGalleryDone: document.getElementById('btn-gallery-done'),
+      btnGalPrev: document.getElementById('btn-gal-prev'),
+      inputGalDate: document.getElementById('input-gal-date'),
+      btnGalToday: document.getElementById('btn-gal-today'),
+      btnGalNext: document.getElementById('btn-gal-next'),
+      gallerySummary: document.getElementById('gallery-summary'),
+      galleryList: document.getElementById('gallery-list'),
 
       // Edit / Backfill Modal
       modalEdit: document.getElementById('modal-edit'),
@@ -147,6 +160,143 @@
 
     dom.btnOpenBackfill.addEventListener('click', function () {
       openEditModal(null, selectedCategory === 'all' ? 'feed' : selectedCategory);
+    });
+
+    function getCurrentTargetGalleryDate() {
+      if (selectedRange === 'today') return Core.toLocalDateKey(Date.now());
+      if (selectedRange === 'yesterday') return Core.shiftDateKey(Core.toLocalDateKey(Date.now()), -1);
+      return ctx.getSelectedDateKey() || Core.toLocalDateKey(Date.now());
+    }
+
+    async function renderDayGallery(dateKey) {
+      galleryLoadToken += 1;
+      const myToken = galleryLoadToken;
+      galleryDateKey = Core.parseLocalDateKey(dateKey) ? dateKey : Core.toLocalDateKey(Date.now());
+      dom.inputGalDate.value = galleryDateKey;
+
+      const photos = Core.getDiaperPhotosForDate(ctx.getRecords(), galleryDateKey);
+      clearEl(dom.galleryList);
+
+      if (photos.length === 0) {
+        dom.gallerySummary.textContent = galleryDateKey + ' 暫時未有換片相片（可按 ◀ ▶ 切換其他日子）。';
+        const empty = document.createElement('div');
+        empty.className = 'empty-state';
+        empty.textContent = '呢一日未有附帶相片嘅換片記錄。';
+        dom.galleryList.appendChild(empty);
+        return;
+      }
+
+      dom.gallerySummary.textContent = galleryDateKey + ' 共 ' + photos.length + ' 張換片相（由早到晚・點圖片可放大）';
+
+      // Build all cards immediately in chronological order so user/doctor sees times & details right away
+      const slots = photos.map(function (rec) {
+        const isAlert = rec.urineColor === 'dark_yellow' || rec.poopColor === 'abnormal';
+        const card = document.createElement('article');
+        card.className = 'gallery-card' + (isAlert ? ' is-alert' : '');
+
+        const head = document.createElement('div');
+        head.className = 'gallery-card-head';
+
+        const tEl = document.createElement('span');
+        tEl.className = 'gallery-card-time';
+        tEl.textContent = Core.formatTimeHM(rec.timestamp);
+
+        const mEl = document.createElement('span');
+        mEl.className = 'gallery-card-meta';
+        mEl.textContent = Core.formatRecordShortSummary(rec).replace(/\s*📷$/, '');
+
+        head.appendChild(tEl);
+        head.appendChild(mEl);
+        card.appendChild(head);
+
+        if (rec.note) {
+          const nEl = document.createElement('p');
+          nEl.className = 'gallery-card-note';
+          nEl.textContent = '備註：' + rec.note;
+          card.appendChild(nEl);
+        }
+
+        const statusEl = document.createElement('p');
+        statusEl.className = 'gallery-status';
+        statusEl.textContent = '正在載入相片…';
+        card.appendChild(statusEl);
+
+        dom.galleryList.appendChild(card);
+        return { rec: rec, card: card, statusEl: statusEl };
+      });
+
+      // Load photos sequentially so local IndexedDB photos show instantly and remote Drive calls never collide
+      for (let i = 0; i < slots.length; i += 1) {
+        if (myToken !== galleryLoadToken) return;
+        const slot = slots[i];
+        try {
+          const res = typeof ctx.loadPhotoDataUrl === 'function'
+            ? await ctx.loadPhotoDataUrl(slot.rec.photoId)
+            : { ok: false, error: '相片載入器未就緒' };
+          if (myToken !== galleryLoadToken) return;
+
+          if (res && res.ok && res.dataUrl) {
+            const imgBtn = document.createElement('button');
+            imgBtn.type = 'button';
+            imgBtn.className = 'gallery-img-btn';
+            imgBtn.setAttribute('aria-label', '放大查看 ' + Core.formatTimeHM(slot.rec.timestamp) + ' 換片相片');
+
+            const img = document.createElement('img');
+            img.src = res.dataUrl;
+            img.alt = Core.formatTimeHM(slot.rec.timestamp) + ' 換片相片';
+            imgBtn.appendChild(img);
+
+            imgBtn.addEventListener('click', function () {
+              if (typeof ctx.openPhotoViewer === 'function') {
+                ctx.openPhotoViewer(Object.assign({}, slot.rec, { previewDataUrl: res.dataUrl }));
+              }
+            });
+
+            slot.card.replaceChild(imgBtn, slot.statusEl);
+          } else {
+            slot.statusEl.textContent = (res && res.error) || '無法載入相片';
+            slot.statusEl.classList.add('is-error');
+          }
+        } catch (err) {
+          if (myToken !== galleryLoadToken) return;
+          slot.statusEl.textContent = (err && err.message) ? err.message : '載入相片失敗';
+          slot.statusEl.classList.add('is-error');
+        }
+      }
+    }
+
+    function openDayGallery(dateKey) {
+      const target = Core.parseLocalDateKey(dateKey) ? dateKey : getCurrentTargetGalleryDate();
+      ctx.openModal(dom.modalGallery, dom.btnCloseGallery);
+      renderDayGallery(target);
+    }
+
+    dom.btnDayPhotos.addEventListener('click', function () {
+      openDayGallery(getCurrentTargetGalleryDate());
+    });
+    dom.btnCloseGallery.addEventListener('click', function () {
+      galleryLoadToken += 1;
+      ctx.closeModal(dom.modalGallery);
+    });
+    dom.btnGalleryDone.addEventListener('click', function () {
+      galleryLoadToken += 1;
+      ctx.closeModal(dom.modalGallery);
+    });
+    dom.btnGalPrev.addEventListener('click', function () {
+      const prev = Core.shiftDateKey(galleryDateKey, -1);
+      if (prev) renderDayGallery(prev);
+    });
+    dom.btnGalNext.addEventListener('click', function () {
+      const next = Core.shiftDateKey(galleryDateKey, 1);
+      if (next) renderDayGallery(next);
+    });
+    dom.btnGalToday.addEventListener('click', function () {
+      renderDayGallery(Core.toLocalDateKey(Date.now()));
+    });
+    dom.inputGalDate.addEventListener('change', function () {
+      if (Core.parseLocalDateKey(dom.inputGalDate.value)) {
+        renderDayGallery(dom.inputGalDate.value);
+      }
     });
 
     /* --- Record Card Builder (Safe DOM creation, zero raw HTML) --- */
@@ -276,6 +426,13 @@
       if (diaperCnt > 0) parts.push('換片 ' + diaperCnt + ' 次');
       dom.summary.textContent = parts.join(' · ');
 
+      const galDate = getCurrentTargetGalleryDate();
+      const galCount = Core.getDiaperPhotosForDate(ctx.getRecords(), galDate).length;
+      dom.btnDayPhotos.textContent = galCount > 0
+        ? '📷 睇當日換片相 (' + galCount + ')'
+        : '📷 當日換片相 (0)';
+      dom.btnDayPhotos.classList.toggle('has-photos', galCount > 0);
+
       clearEl(dom.list);
 
       if (filtered.length === 0) {
@@ -295,10 +452,28 @@
         header.className = 'day-header';
         const dLbl = document.createElement('span');
         dLbl.textContent = '📅 ' + grp.dateKey + '（由早到晚）';
+
+        const rightBox = document.createElement('div');
+        rightBox.className = 'day-header-right';
+        const dayPhotoCount = Core.getDiaperPhotosForDate(ctx.getRecords(), grp.dateKey).length;
+        if (dayPhotoCount > 0) {
+          const btnDayGal = document.createElement('button');
+          btnDayGal.type = 'button';
+          btnDayGal.className = 'btn-day-gallery-pill';
+          btnDayGal.textContent = '📷 睇全日相 (' + dayPhotoCount + ')';
+          btnDayGal.setAttribute('aria-label', '一次過查看 ' + grp.dateKey + ' 全部 ' + dayPhotoCount + ' 張換片相');
+          btnDayGal.addEventListener('click', function () {
+            openDayGallery(grp.dateKey);
+          });
+          rightBox.appendChild(btnDayGal);
+        }
+
         const dCnt = document.createElement('span');
         dCnt.textContent = grp.records.length + ' 筆';
+        rightBox.appendChild(dCnt);
+
         header.appendChild(dLbl);
-        header.appendChild(dCnt);
+        header.appendChild(rightBox);
         sec.appendChild(header);
 
         grp.records.forEach(function (rec) {
@@ -347,10 +522,8 @@
       return wrap;
     }
 
-    /* --- Diaper Edit/Backfill Section (Identical UX & Photo Handling as Immediate Diaper Logging) --- */
+    /* --- Diaper Edit/Backfill Section (No auto-shown thumbnail; [更換相片] [👁 睇相] [移除相片]) --- */
     function renderEditDiaperFields(r) {
-      photoLoadToken += 1;
-      const myToken = photoLoadToken;
 
       editDiaperState = {
         diaperType: r.diaperType || 'wet',
@@ -476,9 +649,12 @@
       poopSec.appendChild(poopAlert);
       dom.editDynamic.appendChild(poopSec);
 
-      // 4. Photo Attachment / Preservation / Replacement Box
+      // 4. Photo Attachment / Preservation / Full-View / Replacement Box (Hidden by default — tap "👁 睇相" to view clearly)
       const photoBox = document.createElement('div');
       photoBox.className = 'photo-attach-box';
+
+      const actionBar = document.createElement('div');
+      actionBar.className = 'photo-action-bar';
 
       const photoLbl = document.createElement('label');
       photoLbl.setAttribute('for', 'ed-photo-input');
@@ -493,50 +669,73 @@
       photoInp.accept = 'image/*';
       photoInp.className = 'sr-only';
 
-      const photoStatus = document.createElement('span');
-      photoStatus.className = 'helper-text';
+      const btnViewPhoto = document.createElement('button');
+      btnViewPhoto.type = 'button';
+      btnViewPhoto.className = 'btn-mini btn-view-photo';
+      btnViewPhoto.textContent = '👁 睇相';
+      btnViewPhoto.setAttribute('aria-label', '開啟大圖查看換片相片');
 
       const btnClearPhoto = document.createElement('button');
       btnClearPhoto.type = 'button';
       btnClearPhoto.className = 'btn-mini';
       btnClearPhoto.textContent = '移除相片';
 
-      photoBox.appendChild(photoLbl);
-      photoBox.appendChild(photoInp);
+      // Order: [更換相片] [👁 睇相] [移除相片]
+      actionBar.appendChild(photoLbl);
+      actionBar.appendChild(photoInp);
+      actionBar.appendChild(btnViewPhoto);
+      actionBar.appendChild(btnClearPhoto);
+
+      const photoStatus = document.createElement('span');
+      photoStatus.className = 'helper-text';
+
+      photoBox.appendChild(actionBar);
       photoBox.appendChild(photoStatus);
-      photoBox.appendChild(btnClearPhoto);
       dom.editDynamic.appendChild(photoBox);
 
-      const thumbWrap = document.createElement('div');
-      thumbWrap.className = 'photo-thumb-wrap';
-      thumbWrap.hidden = true;
-      const thumbImg = document.createElement('img');
-      thumbImg.alt = '換片相片預覽';
-      thumbWrap.appendChild(thumbImg);
-      dom.editDynamic.appendChild(thumbWrap);
+      btnViewPhoto.addEventListener('click', function () {
+        if (typeof ctx.openPhotoViewer !== 'function') return;
+        const dateStr = dom.editDate.value || Core.toLocalDateKey(r.timestamp || Date.now());
+        const timeStr = dom.editTime.value || Core.formatTimeHM(r.timestamp || Date.now());
+        const dtLabel = Core.DIAPER_TYPES[editDiaperState.diaperType] || '換片';
+        const customMeta = dateStr + ' ' + timeStr + ' · 換片 ' + dtLabel;
+
+        if (editDiaperState.photoMode === 'new' && editDiaperState.pendingPhoto) {
+          ctx.openPhotoViewer({
+            photoId: editDiaperState.pendingPhoto.photoId,
+            previewDataUrl: editDiaperState.pendingPhoto.dataUrl,
+            customMetaText: customMeta + '（新選相片預覽）',
+            timestamp: r.timestamp || Date.now()
+          });
+        } else if (editDiaperState.photoMode === 'existing' && editDiaperState.existingPhotoId) {
+          ctx.openPhotoViewer(Object.assign({}, r, {
+            photoId: editDiaperState.existingPhotoId,
+            customMetaText: customMeta
+          }));
+        }
+      });
 
       function syncPhotoUi() {
         if (editDiaperState.photoMode === 'new' && editDiaperState.pendingPhoto) {
           photoLbl.textContent = '📷 更換相片';
-          photoStatus.textContent = '已選新相片（已壓縮，連網自動存 Drive）';
+          photoStatus.textContent = '已選新相片（按「👁 睇相」查看大圖，連網自動存 Drive）';
+          btnViewPhoto.hidden = false;
           btnClearPhoto.hidden = false;
-          thumbImg.src = editDiaperState.pendingPhoto.dataUrl;
-          thumbWrap.hidden = false;
         } else if (editDiaperState.photoMode === 'existing' && editDiaperState.existingPhotoId) {
           photoLbl.textContent = '📷 更換相片';
+          photoStatus.textContent = '已保留原有相片（按「👁 睇相」查看高清大圖）';
+          btnViewPhoto.hidden = false;
           btnClearPhoto.hidden = false;
         } else if (editDiaperState.photoMode === 'removed') {
           photoLbl.textContent = '📷 影相／揀相存入 Google Drive';
           photoStatus.textContent = '已移除相片連結（儲存後生效，Drive 原圖仍保留）';
+          btnViewPhoto.hidden = true;
           btnClearPhoto.hidden = true;
-          thumbImg.removeAttribute('src');
-          thumbWrap.hidden = true;
         } else {
           photoLbl.textContent = '📷 影相／揀相存入 Google Drive';
           photoStatus.textContent = '未附相片（可選）';
+          btnViewPhoto.hidden = true;
           btnClearPhoto.hidden = true;
-          thumbImg.removeAttribute('src');
-          thumbWrap.hidden = true;
         }
       }
 
@@ -618,27 +817,7 @@
       syncDiaperEditUi();
       syncPhotoUi();
 
-      // Load existing photo thumbnail preview (local IndexedDB first, else Google Drive via Apps Script)
-      if (editDiaperState.photoMode === 'existing' && editDiaperState.existingPhotoId) {
-        photoStatus.textContent = '已保留原有相片（正在載入預覽…）';
-        if (typeof ctx.loadPhotoDataUrl === 'function') {
-          ctx.loadPhotoDataUrl(editDiaperState.existingPhotoId).then(function (res) {
-            if (myToken !== photoLoadToken || editDiaperState.photoMode !== 'existing') return;
-            if (res && res.ok && res.dataUrl) {
-              thumbImg.src = res.dataUrl;
-              thumbWrap.hidden = false;
-              photoStatus.textContent = '已保留原有相片（可更換或移除）';
-            } else {
-              photoStatus.textContent = '已保留原有相片（暫未能預覽，儲存唔會遺失）';
-            }
-          }).catch(function () {
-            if (myToken !== photoLoadToken || editDiaperState.photoMode !== 'existing') return;
-            photoStatus.textContent = '已保留原有相片（暫未能預覽，儲存唔會遺失）';
-          });
-        } else {
-          photoStatus.textContent = '已保留原有相片';
-        }
-      }
+
     }
 
     function renderEditDynamicFields(category, rec) {

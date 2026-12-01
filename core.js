@@ -4,7 +4,7 @@
 (function (global) {
   'use strict';
 
-  const APP_VERSION = 'v0.7';
+  const APP_VERSION = 'v0.8';
   const DATA_VERSION = 2;
   const STORAGE_KEY = 'baby-tracker.records.v2';
   const BACKUP_KEY = 'baby-tracker.backup.v2';
@@ -1308,6 +1308,14 @@
    * - Day groups ordered NEWEST DATE FIRST (so today is always at top)
    * - Within each day, records ordered EARLIEST (00:00) TO LATEST (23:59) per user spec
    */
+  function getDiaperPhotosForDate(allRecords, dateKey) {
+    const active = getActiveRecords(allRecords);
+    const target = parseLocalDateKey(dateKey) ? dateKey : toLocalDateKey(Date.now());
+    return sortRecordsAsc(active.filter(function (r) {
+      return r.category === 'diaper' && Boolean(r.photoId) && toLocalDateKey(r.timestamp) === target;
+    }));
+  }
+
   function groupHistoryByDay(filteredRecords) {
     const map = new Map();
     const list = Array.isArray(filteredRecords) ? filteredRecords : [];
@@ -1711,6 +1719,7 @@
     mergeCustomTypes: mergeCustomTypes,
     createSafeStorage: createSafeStorage,
     filterRecords: filterRecords,
+    getDiaperPhotosForDate: getDiaperPhotosForDate,
     groupHistoryByDay: groupHistoryByDay,
     computeDashboardSummary: computeDashboardSummary,
     computeChartSeries: computeChartSeries,

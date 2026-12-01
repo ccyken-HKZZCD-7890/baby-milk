@@ -26,7 +26,7 @@
     let toastTimerId = null;
     let pendingUndo = null;
     let pendingConfirmFn = null;
-    let lastFocused = null;
+    const modalStack = [];
 
     const dom = {
       srAnnouncer: document.getElementById('sr-announcer'),
@@ -148,15 +148,28 @@
     });
 
     function openModal(el, focusEl) {
-      lastFocused = document.activeElement;
+      if (!el) return;
+      const existingIdx = modalStack.findIndex(function (m) { return m.el === el; });
+      if (existingIdx !== -1) modalStack.splice(existingIdx, 1);
+      modalStack.push({ el: el, prevFocus: document.activeElement });
       el.hidden = false;
       if (focusEl && typeof focusEl.focus === 'function') focusEl.focus();
     }
 
     function closeModal(el) {
+      if (!el) return;
       el.hidden = true;
-      if (lastFocused && typeof lastFocused.focus === 'function') lastFocused.focus();
-      lastFocused = null;
+      let prevFocus = null;
+      for (let i = modalStack.length - 1; i >= 0; i -= 1) {
+        if (modalStack[i].el === el) {
+          prevFocus = modalStack[i].prevFocus;
+          modalStack.splice(i, 1);
+          break;
+        }
+      }
+      if (prevFocus && typeof prevFocus.focus === 'function') {
+        try { prevFocus.focus(); } catch (_) {}
+      }
     }
 
     function openConfirm(title, desc, okLabel, onConfirm) {
@@ -192,6 +205,13 @@
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') {
         if (!dom.modalConfirm.hidden) { closeConfirm(); return; }
+        if (modalStack.length > 0) {
+          const top = modalStack[modalStack.length - 1];
+          if (top && top.el && !top.el.hidden) {
+            closeModal(top.el);
+            return;
+          }
+        }
         Array.from(document.querySelectorAll('.modal-backdrop')).forEach(function (bd) {
           if (!bd.hidden) closeModal(bd);
         });
@@ -353,14 +373,23 @@
     }
 
     async function openPhotoViewer(rec) {
-      if (!rec || !rec.photoId || !photoDom.modal) return;
-      photoDom.meta.textContent = Core.toLocalDateKey(rec.timestamp) + ' ' + Core.formatTimeHM(rec.timestamp) + ' · ' + Core.formatRecordShortSummary(rec);
+      if (!rec || (!rec.photoId && !rec.previewDataUrl) || !photoDom.modal) return;
+      photoDom.meta.textContent = rec.customMetaText || (
+        Core.toLocalDateKey(rec.timestamp) + ' ' + Core.formatTimeHM(rec.timestamp) + ' · ' + Core.formatRecordShortSummary(rec)
+      );
       photoDom.loading.hidden = false;
       photoDom.img.hidden = true;
       photoDom.img.removeAttribute('src');
       photoDom.error.hidden = true;
       photoDom.error.textContent = '';
       openModal(photoDom.modal, photoDom.btnDone);
+
+      if (rec.previewDataUrl) {
+        photoDom.img.src = rec.previewDataUrl;
+        photoDom.img.hidden = false;
+        photoDom.loading.hidden = true;
+        return;
+      }
 
       try {
         const res = await loadPhotoDataUrl(rec.photoId);
