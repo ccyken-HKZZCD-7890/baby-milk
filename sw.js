@@ -1,5 +1,5 @@
-/* Service Worker for BB成長記錄表 (改良隔離架構 v3) */
-const CACHE_NAME = 'baby-tracker-shell-v3';
+/* Service Worker for BB成長記錄表 (改良隔離架構 v4) */
+const CACHE_NAME = 'baby-tracker-shell-v4';
 const APP_SHELL_ASSETS = [
   './',
   './index.html',

@@ -61,7 +61,8 @@ function doPost(e) {
 
     // 3. Merge timers (cross-device handoff) & custom types
     const serverState = readState_(stateSheet);
-    const mergedTimers = mergeTimers_(serverState.timers, body.timers);
+    const timerMergeRes = mergeTimers_(serverState.timers, body.timers);
+    const mergedTimers = timerMergeRes.timers;
     const mergedCustom = mergeCustomTypes_(serverState.customTypes, body.customTypes);
     writeState_(stateSheet, { timers: mergedTimers, customTypes: mergedCustom });
 
@@ -72,7 +73,8 @@ function doPost(e) {
       serverTime: Date.now(),
       records: allRecords,
       timers: mergedTimers,
-      customTypes: mergedCustom
+      customTypes: mergedCustom,
+      conflictWarning: timerMergeRes.conflictWarning || ''
     });
   } catch (err) {
     return jsonOut({ ok: false, error: '同步處理失敗：' + String(err && err.message ? err.message : err) });
@@ -194,7 +196,21 @@ function mergeTimers_(serverTimers, clientTimers) {
     var c = clientTimers && clientTimers[k] ? clientTimers[k] : { status: 'idle', startTime: null, endTime: null, updatedAt: 0 };
     out[k] = (Number(c.updatedAt) || 0) > (Number(s.updatedAt) || 0) ? c : s;
   }
-  return out;
+
+  // Enforce mutual exclusion: feed & sleep can NEVER both be running simultaneously
+  var conflictWarning = '';
+  if (out.feed.status === 'running' && out.sleep.status === 'running') {
+    var now = Date.now();
+    if ((Number(out.feed.startTime) || 0) <= (Number(out.sleep.startTime) || 0)) {
+      out.sleep = { status: 'idle', startTime: null, endTime: null, updatedAt: Math.max(now, (Number(out.sleep.updatedAt) || 0) + 1) };
+      conflictWarning = '另一位家人正進行餵奶計時，已自動阻止同時開始瞓覺';
+    } else {
+      out.feed = { status: 'idle', startTime: null, endTime: null, updatedAt: Math.max(now, (Number(out.feed.updatedAt) || 0) + 1) };
+      conflictWarning = '另一位家人正進行瞓覺計時，已自動阻止同時開始餵奶';
+    }
+  }
+
+  return { timers: out, conflictWarning: conflictWarning };
 }
 
 function mergeCustomTypes_(serverList, clientList) {

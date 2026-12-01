@@ -200,6 +200,75 @@
     assertEqual(series.growth.weightKg[0].value, 4.35);
   });
 
+
+  /* 11. Timer mutual exclusion (cannot feed & sleep at the same time; sync conflict resolves cleanly) */
+  test('11. Timer mutual exclusion: blocks simultaneous feed + sleep and resolves offline sync conflicts', function () {
+    const tFeedStart = 1764550000000;
+    const bundleFeeding = { feed: Core.startTimer(tFeedStart), sleep: Core.createIdleTimer(0) };
+    const chkSleep = Core.canStartTimer(bundleFeeding, 'sleep');
+    assertEqual(chkSleep.allowed, false, 'Must block starting sleep while feeding');
+    assertEqual(chkSleep.conflictKind, 'feed');
+
+    const bundleSleeping = { feed: Core.createIdleTimer(0), sleep: Core.startTimer(tFeedStart) };
+    const chkFeed = Core.canStartTimer(bundleSleeping, 'feed');
+    assertEqual(chkFeed.allowed, false, 'Must block starting feed while sleeping');
+    assertEqual(chkFeed.conflictKind, 'sleep');
+
+    // Offline race: A started feeding at t0, B accidentally started sleeping at t0 + 30s
+    const remoteAccidentalSleep = { feed: Core.createIdleTimer(0), sleep: Core.startTimer(tFeedStart + 30000) };
+    const merged = Core.mergeTimers(bundleFeeding, remoteAccidentalSleep);
+    assertEqual(merged.feed.status, 'running', 'Earlier ongoing feeding session wins');
+    assertEqual(merged.sleep.status, 'idle', 'Conflicting accidental sleep tap is auto-cancelled');
+    assertEqual(merged.conflictResolved, true);
+  });
+
+  /* 12. 24H timeline proportional height for timed feeds + side-by-side overlap layout */
+  test('12. 24H timeline: 1-hour feeding (10:00-11:00) fills exact 44px slot & shares column with 10:30 diaper', function () {
+    const fStart = new Date(2026, 11, 1, 10, 0, 0).getTime();
+    const fEnd = new Date(2026, 11, 1, 11, 0, 0).getTime();
+    const dTime = new Date(2026, 11, 1, 10, 30, 0).getTime();
+
+    const recs = [
+      Core.normalizeRecord({ id: 'feed-1h', category: 'feed', amountMl: 120, milkType: 'formula', startTime: fStart, endTime: fEnd, timestamp: fEnd, durationSec: 3600 }),
+      Core.normalizeRecord({ id: 'diaper-mid', category: 'diaper', diaperType: 'dirty', poopColor: 'green', timestamp: dTime })
+    ];
+
+    const tl = Core.getTimelineDataForDate(recs, '2026-12-01');
+    assertEqual(tl.events.length, 2);
+    const feedEv = tl.events.find(function (e) { return e.record.id === 'feed-1h'; });
+    assertEqual(feedEv.hasDuration, true);
+    assertEqual(feedEv.startHour, 10);
+    assertEqual(feedEv.endHour, 11);
+    assertEqual(feedEv.timeLabel, '10:00–11:00');
+
+    const laidOut = Core.layoutTimelineEvents(tl.events, 44);
+    const laidFeed = laidOut.find(function (x) { return x.ev.record.id === 'feed-1h'; });
+    const laidDiaper = laidOut.find(function (x) { return x.ev.record.id === 'diaper-mid'; });
+    assertEqual(laidFeed.topPx, 440, '10:00 starts at 10 * 44 = 440px');
+    assertEqual(laidFeed.heightPx, 44, '1-hour feed fills exact 44px height');
+    assertEqual(laidFeed.colCount, 2, 'Overlapping feed and diaper split into 2 side-by-side columns');
+    assertEqual(laidDiaper.colCount, 2);
+    assert(laidFeed.colIndex !== laidDiaper.colIndex, 'Must occupy different columns');
+  });
+
+  /* 13. Cross-midnight timed feeding splits on timeline without double-counting milk volume */
+  test('13. Cross-midnight timed feed (23:30-00:30) splits visually on both days & counts ml only once', function () {
+    const fStart = new Date(2026, 10, 30, 23, 30, 0).getTime();
+    const fEnd = new Date(2026, 11, 1, 0, 30, 0).getTime();
+    const rec = Core.normalizeRecord({ id: 'feed-cross', category: 'feed', amountMl: 180, milkType: 'formula', startTime: fStart, endTime: fEnd, timestamp: fEnd, durationSec: 3600 });
+
+    const tlNov30 = Core.getTimelineDataForDate([rec], '2026-11-30');
+    const tlDec1 = Core.getTimelineDataForDate([rec], '2026-12-01');
+
+    assertEqual(tlNov30.events.length, 1);
+    assertEqual(tlNov30.events[0].timeLabel, '23:30–24:00');
+    assertEqual(tlNov30.summary.totalMilkMl, 0, 'Milk ml counted on completion day only (not Nov 30)');
+
+    assertEqual(tlDec1.events.length, 1);
+    assertEqual(tlDec1.events[0].timeLabel, '00:00–00:30');
+    assertEqual(tlDec1.summary.totalMilkMl, 180, 'Milk ml counted once on Dec 1');
+  });
+
   function runAll() {
     let passed = 0, failed = 0;
     const results = [];

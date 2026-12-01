@@ -239,7 +239,9 @@
         storage.saveTimers(timers);
         storage.saveCustomTypes(customTypes);
         refreshAllViews();
-        if (!res.silent && (res.added > 0 || res.updated > 0)) {
+        if (res.conflictWarning) {
+          showToast('⚠ ' + res.conflictWarning);
+        } else if (!res.silent && (res.added > 0 || res.updated > 0)) {
           showToast('同步完成（更新 ' + (res.added + res.updated) + ' 筆）');
         }
       },

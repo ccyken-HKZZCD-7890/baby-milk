@@ -77,6 +77,11 @@
         <!-- 模式 1：食奶（預設） -->
         <div id="mode-feed" class="mode-panel">
           <form id="feed-form" class="record-form" novalidate>
+            <div id="feed-conflict-bar" class="conflict-banner" role="status" hidden>
+              <span id="feed-conflict-text">🌙 BB 目前瞓緊覺，請先結束瞓覺先開始餵奶計時</span>
+              <button id="btn-goto-sleep-from-feed" type="button" class="btn-mini">去瞓覺頁</button>
+            </div>
+
             <div id="feed-timer-card" class="timer-bar" data-state="idle">
               <div class="timer-info">
                 <div class="timer-top-row">
@@ -118,12 +123,10 @@
               <div class="quick-ml-grid" role="group" aria-label="常用奶量快捷鍵">
                 <button type="button" class="ml-chip" data-ml="30" aria-pressed="false">30</button>
                 <button type="button" class="ml-chip" data-ml="60" aria-pressed="false">60</button>
-                <button type="button" class="ml-chip" data-ml="80" aria-pressed="false">80</button>
                 <button type="button" class="ml-chip" data-ml="90" aria-pressed="false">90</button>
-                <button type="button" class="ml-chip" data-ml="100" aria-pressed="false">100</button>
                 <button type="button" class="ml-chip" data-ml="120" aria-pressed="false">120</button>
-                <button type="button" class="ml-chip" data-ml="150" aria-pressed="false">150</button>
                 <button type="button" class="ml-chip" data-ml="180" aria-pressed="false">180</button>
+                <button type="button" class="ml-chip" data-ml="240" aria-pressed="false">240</button>
               </div>
 
               <p id="feed-error" class="field-error" role="alert" hidden></p>
@@ -161,6 +164,11 @@
         <!-- 模式 2：瞓覺計時 -->
         <div id="mode-sleep" class="mode-panel" hidden>
           <div class="record-form">
+            <div id="sleep-conflict-bar" class="conflict-banner" role="status" hidden>
+              <span id="sleep-conflict-text">🍼 目前正進行餵奶計時，請先結束餵奶先開始瞓覺</span>
+              <button id="btn-goto-feed-from-sleep" type="button" class="btn-mini">去食奶頁</button>
+            </div>
+
             <div id="sleep-timer-card" class="sleep-hero-card" data-state="idle">
               <div class="sleep-hero-top">
                 <span id="sleep-timer-badge" class="state-badge">○ 清醒中</span>
@@ -247,6 +255,9 @@
             <div class="submit-area">
               <button id="btn-save-diaper" type="submit" class="btn-primary-save btn-theme-diaper">
                 ✅ 即時記錄換片
+              </button>
+              <button id="btn-diaper-backfill" type="button" class="btn-secondary btn-full">
+                + 忘記即記？補錄之前換片時間
               </button>
             </div>
           </form>
@@ -709,7 +720,7 @@
       </div>
       <div class="modal-body">
         <form id="custom-add-form" class="more-form" novalidate>
-          <div class="modal-grid-2">
+          <div class="custom-input-grid">
             <div class="form-field">
               <label for="input-custom-name">項目名稱</label>
               <input id="input-custom-name" type="text" maxlength="16" autocomplete="off" placeholder="例：Tummy Time">

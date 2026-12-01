@@ -412,18 +412,16 @@
   }
 
   /* ------------------------------------------------------------------------
-     Midnight Sleep Splitting (Core Requirement #2)
-     Splits any sleep crossing 00:00 into [start -> 24:00] and [00:00 -> end]
+     Midnight Interval Splitting (Sleep + Timed Feeds) & Proportional 24H Layout
+     Splits any interval crossing 00:00 into [start -> 24:00] and [00:00 -> end]
      ------------------------------------------------------------------------ */
-  function splitSleepByLocalDay(record) {
-    if (!record || record.category !== 'sleep' || record.deletedAt) return [];
-    if (!Number.isFinite(record.startTime) || !Number.isFinite(record.endTime) || record.endTime <= record.startTime) {
+  function splitIntervalByLocalDay(startTime, endTime) {
+    if (!Number.isFinite(startTime) || !Number.isFinite(endTime) || endTime <= startTime) {
       return [];
     }
-
     const segments = [];
-    let cursor = record.startTime;
-    const finalEnd = record.endTime;
+    let cursor = startTime;
+    const finalEnd = endTime;
     let safety = 0;
 
     while (cursor < finalEnd && safety < 7) {
@@ -433,13 +431,13 @@
       if (!bounds) break;
 
       const segEnd = Math.min(finalEnd, bounds.end);
-      const isCrossFromPrev = cursor === bounds.start && record.startTime < bounds.start;
+      const isCrossFromPrev = cursor === bounds.start && startTime < bounds.start;
       const isCrossToNext = segEnd === bounds.end && finalEnd > bounds.end;
 
       const startHour = (cursor - bounds.start) / 3600000;
       const endHour = (segEnd - bounds.start) / 3600000;
 
-      // Split segment further into night (00:00–07:00, 19:00–24:00) vs day (07:00–19:00) minutes
+      // Split segment into night (00:00–07:00, 19:00–24:00) vs day (07:00–19:00) seconds
       const dayStart = bounds.start + 7 * 3600000;
       const dayEnd = bounds.start + 19 * 3600000;
       const dayOverlapStart = Math.max(cursor, dayStart);
@@ -449,7 +447,6 @@
       const nightSec = Math.max(0, totalSec - daySec);
 
       segments.push({
-        recordId: record.id,
         dateKey: dayKey,
         segStart: cursor,
         segEnd: segEnd,
@@ -462,9 +459,7 @@
         nightSec: nightSec,
         sleepKind: nightSec >= daySec ? 'night' : 'nap',
         isCrossFromPrev: isCrossFromPrev,
-        isCrossToNext: isCrossToNext,
-        fullDurationSec: record.durationSec,
-        note: record.note || ''
+        isCrossToNext: isCrossToNext
       });
 
       cursor = segEnd;
@@ -473,8 +468,20 @@
     return segments;
   }
 
+  function splitSleepByLocalDay(record) {
+    if (!record || record.category !== 'sleep' || record.deletedAt) return [];
+    return splitIntervalByLocalDay(record.startTime, record.endTime).map(function (seg) {
+      return Object.assign({}, seg, {
+        recordId: record.id,
+        fullDurationSec: record.durationSec,
+        note: record.note || ''
+      });
+    });
+  }
+
   function getTimelineDataForDate(allRecords, dateKey) {
     const active = getActiveRecords(allRecords);
+    const bounds = getLocalDayBounds(dateKey);
     const sleepSegments = [];
     const events = [];
 
@@ -500,13 +507,43 @@
             daySleepSec += segs[s].daySec;
           }
         }
+      } else if (r.category === 'feed' && Number.isFinite(r.startTime) && Number.isFinite(r.endTime) && r.endTime > r.startTime) {
+        // Count daily milk strictly ONCE on completion day (timestamp)
+        if (toLocalDateKey(r.timestamp) === dateKey) {
+          feedCount += 1;
+          totalMilkMl += r.amountMl || 0;
+        }
+        // Display timed feed proportionally on each day it spans
+        const fSegs = splitIntervalByLocalDay(r.startTime, r.endTime);
+        for (let s = 0; s < fSegs.length; s += 1) {
+          if (fSegs[s].dateKey === dateKey) {
+            const seg = fSegs[s];
+            events.push({
+              record: r,
+              hasDuration: true,
+              startHour: seg.startHour,
+              endHour: seg.endHour,
+              hourFloat: seg.startHour,
+              durationSec: seg.durationSec,
+              timeLabel: seg.startLabel + '–' + seg.endLabel,
+              isCrossFromPrev: seg.isCrossFromPrev,
+              isCrossToNext: seg.isCrossToNext,
+              shortText: formatRecordShortSummary(r)
+            });
+          }
+        }
       } else if (toLocalDateKey(r.timestamp) === dateKey) {
-        const bounds = getLocalDayBounds(dateKey);
         const hourFloat = bounds ? Math.max(0, Math.min(23.98, (r.timestamp - bounds.start) / 3600000)) : 0;
         events.push({
           record: r,
+          hasDuration: false,
+          startHour: hourFloat,
+          endHour: hourFloat,
           hourFloat: hourFloat,
+          durationSec: 0,
           timeLabel: formatTimeHM(r.timestamp),
+          isCrossFromPrev: false,
+          isCrossToNext: false,
           shortText: formatRecordShortSummary(r)
         });
 
@@ -524,7 +561,10 @@
     }
 
     sleepSegments.sort(function (a, b) { return a.segStart - b.segStart; });
-    events.sort(function (a, b) { return a.record.timestamp - b.record.timestamp; });
+    events.sort(function (a, b) {
+      if (a.startHour !== b.startHour) return a.startHour - b.startHour;
+      return (b.endHour - b.startHour) - (a.endHour - a.startHour);
+    });
 
     return {
       dateKey: dateKey,
@@ -542,6 +582,93 @@
         latestWeightKg: latestWeight ? latestWeight.weightKg : null
       }
     };
+  }
+
+  /**
+   * Computes proportional topPx & heightPx for 24H timeline right-lane events,
+   * plus side-by-side column assignment (colIndex / colCount) whenever events overlap in time.
+   * Ensures a 1-hour feeding (10:00–11:00) fills the exact 1-hour slot (hourPx tall),
+   * and an overlapping instant event (e.g. 10:30 diaper) sits cleanly beside it without shifting to 11:00.
+   */
+  function layoutTimelineEvents(events, hourPx) {
+    const pxPerHour = Number.isFinite(hourPx) && hourPx > 0 ? hourPx : 44;
+    const totalH = 24 * pxPerHour;
+    const MIN_PILL_H = 24;
+
+    const items = (Array.isArray(events) ? events : []).map(function (ev) {
+      let topPx;
+      let heightPx;
+      if (ev.hasDuration) {
+        topPx = Math.round(ev.startHour * pxPerHour);
+        const exactH = Math.round((ev.endHour - ev.startHour) * pxPerHour);
+        heightPx = Math.max(MIN_PILL_H, exactH);
+        if (topPx + heightPx > totalH) {
+          topPx = Math.max(0, totalH - heightPx);
+        }
+      } else {
+        heightPx = MIN_PILL_H;
+        topPx = Math.max(0, Math.min(totalH - heightPx, Math.round(ev.startHour * pxPerHour) - Math.round(heightPx / 2)));
+      }
+      return {
+        ev: ev,
+        topPx: topPx,
+        heightPx: heightPx,
+        bottomPx: topPx + heightPx,
+        colIndex: 0,
+        colCount: 1
+      };
+    });
+
+    items.sort(function (a, b) {
+      if (a.topPx !== b.topPx) return a.topPx - b.topPx;
+      return b.heightPx - a.heightPx;
+    });
+
+    // Partition into overlapping clusters, assign greedy columns within each cluster
+    let cluster = [];
+    let clusterEnd = -1;
+
+    function flushCluster() {
+      if (cluster.length === 0) return;
+      const colEnds = [];
+      for (let i = 0; i < cluster.length; i += 1) {
+        const it = cluster[i];
+        let placed = -1;
+        for (let c = 0; c < colEnds.length; c += 1) {
+          if (it.topPx >= colEnds[c] + 2) {
+            placed = c;
+            colEnds[c] = it.bottomPx;
+            break;
+          }
+        }
+        if (placed === -1) {
+          placed = colEnds.length;
+          colEnds.push(it.bottomPx);
+        }
+        it.colIndex = placed;
+      }
+      const maxCols = colEnds.length;
+      for (let i = 0; i < cluster.length; i += 1) {
+        cluster[i].colCount = maxCols;
+      }
+      cluster = [];
+      clusterEnd = -1;
+    }
+
+    for (let i = 0; i < items.length; i += 1) {
+      const it = items[i];
+      if (cluster.length === 0 || it.topPx < clusterEnd + 2) {
+        cluster.push(it);
+        if (it.bottomPx > clusterEnd) clusterEnd = it.bottomPx;
+      } else {
+        flushCluster();
+        cluster.push(it);
+        clusterEnd = it.bottomPx;
+      }
+    }
+    flushCluster();
+
+    return items;
   }
 
   function formatRecordShortSummary(r) {
@@ -740,13 +867,61 @@
     return Math.max(0, clean.endTime - clean.startTime);
   }
 
+  function canStartTimer(timers, targetKind) {
+    const bundle = sanitizeTimersBundle(timers);
+    if (targetKind === 'feed' && bundle.sleep.status === 'running') {
+      return {
+        allowed: false,
+        conflictKind: 'sleep',
+        message: 'BB 目前瞓緊覺（' + formatTimeHM(bundle.sleep.startTime) + ' 開始），請先按「起身結束」先開始餵奶計時'
+      };
+    }
+    if (targetKind === 'sleep' && bundle.feed.status === 'running') {
+      return {
+        allowed: false,
+        conflictKind: 'feed',
+        message: '目前正進行餵奶計時（' + formatTimeHM(bundle.feed.startTime) + ' 開始），請先完成餵奶先開始瞓覺'
+      };
+    }
+    return { allowed: true, conflictKind: null, message: '' };
+  }
+
+  function resolveDualRunningTimers(bundle, nowMs) {
+    const clean = sanitizeTimersBundle(bundle);
+    if (clean.feed.status === 'running' && clean.sleep.status === 'running') {
+      const t = Number.isFinite(nowMs) ? nowMs : Date.now();
+      // Protect whichever active session started earlier from an accidental overlapping tap
+      if (clean.feed.startTime <= clean.sleep.startTime) {
+        return {
+          feed: clean.feed,
+          sleep: createIdleTimer(Math.max(t, clean.sleep.updatedAt + 1)),
+          conflictResolved: true,
+          conflictMessage: '偵測到同時餵奶及瞓覺衝突：已保留較早開始嘅餵奶計時，自動取消瞓覺計時'
+        };
+      }
+      return {
+        feed: createIdleTimer(Math.max(t, clean.feed.updatedAt + 1)),
+        sleep: clean.sleep,
+        conflictResolved: true,
+        conflictMessage: '偵測到同時餵奶及瞓覺衝突：已保留較早開始嘅瞓覺計時，自動取消餵奶計時'
+      };
+    }
+    return {
+      feed: clean.feed,
+      sleep: clean.sleep,
+      conflictResolved: false,
+      conflictMessage: ''
+    };
+  }
+
   function mergeTimers(localTimers, remoteTimers) {
     const loc = sanitizeTimersBundle(localTimers);
     const rem = sanitizeTimersBundle(remoteTimers);
-    return {
+    const merged = {
       feed: rem.feed.updatedAt > loc.feed.updatedAt ? rem.feed : loc.feed,
       sleep: rem.sleep.updatedAt > loc.sleep.updatedAt ? rem.sleep : loc.sleep
     };
+    return resolveDualRunningTimers(merged, Date.now());
   }
 
   /* ------------------------------------------------------------------------
@@ -1471,8 +1646,10 @@
     getActiveRecords: getActiveRecords,
     sortRecordsDesc: sortRecordsDesc,
     sortRecordsAsc: sortRecordsAsc,
+    splitIntervalByLocalDay: splitIntervalByLocalDay,
     splitSleepByLocalDay: splitSleepByLocalDay,
     getTimelineDataForDate: getTimelineDataForDate,
+    layoutTimelineEvents: layoutTimelineEvents,
     formatRecordShortSummary: formatRecordShortSummary,
     validateStoreEnvelope: validateStoreEnvelope,
     softDeleteRecord: softDeleteRecord,
@@ -1486,6 +1663,8 @@
     stopTimer: stopTimer,
     resetTimer: resetTimer,
     getTimerElapsedMs: getTimerElapsedMs,
+    canStartTimer: canStartTimer,
+    resolveDualRunningTimers: resolveDualRunningTimers,
     mergeTimers: mergeTimers,
     normalizeCustomType: normalizeCustomType,
     mergeCustomTypes: mergeCustomTypes,

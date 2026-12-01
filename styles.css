@@ -231,6 +231,7 @@ button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-colo
 
 /* Stats Bar */
 .stats-bar {
+  flex-shrink: 0;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
@@ -258,6 +259,7 @@ button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-colo
 
 /* 5-Mode Switcher */
 .mode-bar {
+  flex-shrink: 0;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 4px;
@@ -361,10 +363,10 @@ button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-colo
 #input-ml:focus-visible { outline: none; }
 .unit-label { font-size: 0.88rem; font-weight: 700; color: var(--text-muted); }
 
-.quick-ml-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.quick-ml-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
 .ml-chip {
-  min-height: 38px; padding: 4px; border-radius: var(--radius-sm); border: 1px solid var(--border);
-  background: var(--surface-alt); font-family: var(--font-mono); font-size: 0.94rem; font-weight: 700;
+  min-height: 42px; padding: 6px 4px; border-radius: var(--radius-sm); border: 1px solid var(--border);
+  background: var(--surface-alt); font-family: var(--font-mono); font-size: 1rem; font-weight: 800;
 }
 .ml-chip[aria-pressed="true"] { background: var(--milk); color: #fff; border-color: var(--milk); }
 
@@ -377,8 +379,9 @@ button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-colo
 
 .note-row { display: flex; align-items: center; gap: 7px; }
 .note-row input, .form-field input, .form-field select, .form-field textarea, .card-block > input {
-  width: 100%; min-width: 0; min-height: 38px; padding: 7px 10px;
-  border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: var(--bg); font-size: 0.9rem;
+  width: 100%; min-width: 0; min-height: 42px; padding: 8px 10px;
+  border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: var(--bg);
+  font-size: 16px; /* >=16px prevents iOS Safari auto-zoom & modal shift */
 }
 .note-counter { font-size: 0.72rem; color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
@@ -442,16 +445,22 @@ button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-colo
 .health-sub.fever { color: var(--danger); font-weight: 800; }
 .health-sub.normal { color: var(--success); font-weight: 700; }
 
-/* More Mode */
-.more-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+/* More Mode — 3 spacious columns so labels never squish on iPhone */
+.more-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
 .more-item-btn {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-  min-height: 66px; padding: 6px 4px; border-radius: var(--radius-md);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
+  min-height: 76px; padding: 8px 6px; border-radius: var(--radius-md);
   border: 1.5px solid var(--border); background: var(--surface-alt); text-align: center;
+  min-width: 0;
 }
 .more-item-btn[aria-pressed="true"] { background: var(--more-soft); border-color: var(--more); color: var(--more); }
-.more-item-emoji { font-size: 1.3rem; line-height: 1.1; }
-.more-item-name { font-size: 0.74rem; font-weight: 800; line-height: 1.2; word-break: break-word; }
+.more-item-emoji { font-size: 1.45rem; line-height: 1.1; }
+.more-item-name { font-size: 0.8rem; font-weight: 800; line-height: 1.25; word-break: keep-all; overflow-wrap: anywhere; }
 
 .more-entry-card { border-color: var(--more); border-width: 1.5px; }
 .more-form, .more-dynamic-fields { display: flex; flex-direction: column; gap: 8px; }
@@ -480,6 +489,7 @@ button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-colo
 .save-hint { margin: 0; min-height: 1.1em; text-align: center; font-size: 0.76rem; color: var(--text-muted); }
 
 .last-preview-btn {
+  flex-shrink: 0;
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   width: 100%; min-height: 36px; padding: 6px 10px; border-radius: var(--radius-sm);
   border: 1px solid var(--border); background: var(--surface); color: var(--text-muted);
@@ -495,7 +505,7 @@ button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-colo
 .date-picker-wrap { flex: 1 1 130px; min-width: 120px; }
 .date-picker-wrap input {
   width: 100%; min-height: 36px; padding: 4px 8px; border-radius: var(--radius-sm);
-  border: 1px solid var(--border-strong); background: var(--bg); font-size: 0.88rem; font-weight: 700;
+  border: 1px solid var(--border-strong); background: var(--bg); font-size: 16px; font-weight: 700;
 }
 
 .tl-summary-card {
@@ -528,7 +538,7 @@ button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-colo
 
 .tl-canvas {
   position: relative;
-  height: 768px; /* 32px per hour x 24h */
+  height: 1056px; /* 44px per hour x 24h for true proportional duration scale */
   width: 100%;
 }
 
@@ -555,11 +565,24 @@ button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-colo
 .tl-sleep-block.nap { background: var(--sleep-day); }
 
 .tl-event-pill {
-  position: absolute; left: 6px; right: 2px; min-height: 24px; padding: 2px 7px;
-  border-radius: 7px; border-left: 4px solid var(--milk); background: var(--milk-soft);
-  font-size: 0.74rem; font-weight: 700; color: var(--text);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  display: flex; align-items: center; gap: 5px;
+  position: absolute; min-height: 24px; padding: 3px 6px;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-left: 4px solid var(--milk); background: var(--milk-soft);
+  border-radius: 7px;
+  font-size: 0.73rem; font-weight: 700; line-height: 1.25; color: var(--text);
+  text-align: left; overflow: hidden;
+  display: flex; flex-direction: column; justify-content: flex-start; gap: 1px;
+}
+.tl-event-pill.has-duration {
+  border-color: var(--milk);
+  box-shadow: inset 0 0 0 1px rgba(201, 98, 46, 0.12);
+}
+.tl-event-pill .tl-ev-title {
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%;
+}
+.tl-event-pill .tl-ev-sub {
+  font-size: 0.67rem; color: var(--text-muted); font-weight: 600;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%;
 }
 .tl-event-pill.cat-diaper { border-left-color: var(--diaper); background: var(--diaper-soft); }
 .tl-event-pill.cat-health { border-left-color: var(--health); background: var(--health-soft); }
@@ -710,15 +733,27 @@ button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-colo
 .btn-solid-accent { background: var(--milk); border-color: var(--milk); color: #fff; }
 
 .modal-backdrop {
-  position: fixed; inset: 0; z-index: 120; background: rgba(15, 10, 8, 0.6);
-  display: flex; align-items: center; justify-content: center; padding: 12px; overflow-y: auto;
+  position: fixed; inset: 0; z-index: 120; background: rgba(15, 10, 8, 0.62);
+  display: flex; align-items: flex-start; justify-content: center;
+  padding: max(18px, env(safe-area-inset-top)) 12px max(18px, env(safe-area-inset-bottom));
+  overflow-y: auto; -webkit-overflow-scrolling: touch;
 }
 .modal-card {
-  width: 100%; max-width: 460px; max-height: 90dvh; overflow-y: auto;
+  width: 100%; max-width: 460px; max-height: calc(100dvh - 36px); overflow-y: auto;
+  margin: auto 0;
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
   box-shadow: var(--shadow-md); display: flex; flex-direction: column;
 }
-.modal-compact { max-width: 360px; }
+.modal-compact { max-width: 400px; }
+.custom-input-grid { display: grid; grid-template-columns: minmax(0, 1fr) 92px; gap: 9px; }
+
+.conflict-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 8px 10px; border-radius: var(--radius-md);
+  background: var(--warning-soft); color: var(--warning); border: 1.5px solid var(--warning);
+  font-size: 0.82rem; font-weight: 800; flex-shrink: 0;
+}
+.btn-timer:disabled { opacity: 0.45; cursor: not-allowed; }
 .modal-header {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   padding: 11px 14px; border-bottom: 1px solid var(--border);

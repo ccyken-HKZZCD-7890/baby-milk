@@ -122,13 +122,15 @@
         cfg.dirty = false;
         storage.saveSyncConfig(cfg);
 
+        const conflictWarning = (data && data.conflictWarning) || mergedTimers.conflictMessage || '';
         if (typeof onMerged === 'function') {
           onMerged({
             records: mergedRecs.records,
-            timers: mergedTimers,
+            timers: { feed: mergedTimers.feed, sleep: mergedTimers.sleep },
             customTypes: mergedCustom,
             added: mergedRecs.added,
             updated: mergedRecs.updated,
+            conflictWarning: conflictWarning,
             silent: Boolean(options.silent)
           });
         }

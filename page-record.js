@@ -28,6 +28,9 @@
       },
 
       // Feed
+      feedConflictBar: document.getElementById('feed-conflict-bar'),
+      feedConflictText: document.getElementById('feed-conflict-text'),
+      btnGotoSleepFromFeed: document.getElementById('btn-goto-sleep-from-feed'),
       feedForm: document.getElementById('feed-form'),
       feedTimerCard: document.getElementById('feed-timer-card'),
       feedTimerBadge: document.getElementById('feed-timer-badge'),
@@ -48,6 +51,9 @@
       feedSaveHint: document.getElementById('feed-save-hint'),
 
       // Sleep
+      sleepConflictBar: document.getElementById('sleep-conflict-bar'),
+      sleepConflictText: document.getElementById('sleep-conflict-text'),
+      btnGotoFeedFromSleep: document.getElementById('btn-goto-feed-from-sleep'),
       sleepTimerCard: document.getElementById('sleep-timer-card'),
       sleepTimerBadge: document.getElementById('sleep-timer-badge'),
       sleepKindAuto: document.getElementById('sleep-kind-auto'),
@@ -66,6 +72,7 @@
       poopBtns: Array.from(document.querySelectorAll('.poop-color-btn')),
       inputDiaperNote: document.getElementById('input-diaper-note'),
       diaperError: document.getElementById('diaper-error'),
+      btnDiaperBackfill: document.getElementById('btn-diaper-backfill'),
 
       // Health
       healthForm: document.getElementById('health-form'),
@@ -187,8 +194,23 @@
       dom.feedNoteCounter.textContent = dom.inputFeedNote.value.length + '/' + Core.MAX_NOTE_LEN;
     });
 
+    dom.btnGotoSleepFromFeed.addEventListener('click', function () {
+      switchMode('sleep');
+    });
+
+    dom.btnGotoFeedFromSleep.addEventListener('click', function () {
+      switchMode('feed');
+    });
+
     dom.btnFeedStart.addEventListener('click', function () {
-      const timers = Object.assign({}, ctx.getTimers());
+      const current = ctx.getTimers();
+      const check = Core.canStartTimer(current, 'feed');
+      if (!check.allowed) {
+        ctx.showToast('⚠ ' + check.message);
+        ctx.announce(check.message);
+        return;
+      }
+      const timers = Object.assign({}, current);
       timers.feed = Core.startTimer(Date.now());
       ctx.updateTimers(timers);
       ctx.announce('已開始餵奶計時');
@@ -285,7 +307,14 @@
 
     /* --- 3. Sleep Mode & Cross-Device Sleep Timer --- */
     dom.btnSleepStart.addEventListener('click', function () {
-      const timers = Object.assign({}, ctx.getTimers());
+      const current = ctx.getTimers();
+      const check = Core.canStartTimer(current, 'sleep');
+      if (!check.allowed) {
+        ctx.showToast('⚠ ' + check.message);
+        ctx.announce(check.message);
+        return;
+      }
+      const timers = Object.assign({}, current);
       timers.sleep = Core.startTimer(Date.now());
       ctx.updateTimers(timers);
       ctx.showToast('已開始記錄 BB 瞓覺（跨手機亦可撳起身）');
@@ -398,6 +427,10 @@
       } finally {
         submitGuard.releaseInFlight();
       }
+    });
+
+    dom.btnDiaperBackfill.addEventListener('click', function () {
+      ctx.openEditModal(null, 'diaper');
     });
 
     /* --- 5. Health & Growth Mode --- */
@@ -805,16 +838,38 @@
       const now = Date.now();
       const timers = ctx.getTimers();
 
-      // 1. Feed timer
       const ft = timers.feed;
+      const st = timers.sleep;
+      const feedBlocked = st.status === 'running';
+      const sleepBlocked = ft.status === 'running';
+
+      // Mutual-exclusion conflict banners
+      if (feedBlocked && ft.status === 'idle') {
+        dom.feedConflictText.textContent = '🌙 BB 瞓緊覺（' + Core.formatTimeHM(st.startTime) + ' 開始），請先起身先開始餵奶計時';
+        dom.feedConflictBar.hidden = false;
+      } else {
+        dom.feedConflictBar.hidden = true;
+      }
+
+      if (sleepBlocked && st.status === 'idle') {
+        dom.sleepConflictText.textContent = '🍼 正進行餵奶計時（' + Core.formatTimeHM(ft.startTime) + ' 開始），請先完成餵奶先開始瞓覺';
+        dom.sleepConflictBar.hidden = false;
+      } else {
+        dom.sleepConflictBar.hidden = true;
+      }
+
+      // 1. Feed timer
       const fElapsed = Core.getTimerElapsedMs(ft, now);
       dom.feedTimerCard.setAttribute('data-state', ft.status);
       dom.feedTimerDisplay.textContent = Core.formatTimerClock(fElapsed, false);
 
       if (ft.status === 'idle') {
-        dom.feedTimerBadge.textContent = '○ 待機';
-        dom.feedTimerMeta.textContent = '餵奶前可按「開始」，或直接揀奶量即記';
+        dom.feedTimerBadge.textContent = feedBlocked ? '🔒 瞓覺中鎖定' : '○ 待機';
+        dom.feedTimerMeta.textContent = feedBlocked
+          ? 'BB 瞓緊覺，為免矛盾已鎖定餵奶計時（仍可補錄／直接記奶）'
+          : '餵奶前可按「開始」，或直接揀奶量即記';
         dom.btnFeedStart.hidden = false;
+        dom.btnFeedStart.disabled = feedBlocked;
         dom.btnFeedStop.hidden = true;
         dom.btnFeedCancel.hidden = true;
         dom.btnSaveFeed.disabled = false;
@@ -824,6 +879,7 @@
         dom.feedTimerBadge.textContent = '● 計時中';
         dom.feedTimerMeta.textContent = '開始於 ' + Core.formatTimeHM(ft.startTime) + '（鎖屏及跨機照計）';
         dom.btnFeedStart.hidden = true;
+        dom.btnFeedStart.disabled = false;
         dom.btnFeedStop.hidden = false;
         dom.btnFeedCancel.hidden = false;
         dom.btnSaveFeed.disabled = true;
@@ -835,6 +891,7 @@
           Core.formatTimeHM(ft.startTime) + ' – ' + Core.formatTimeHM(ft.endTime) +
           '（共 ' + (Core.formatDurationLabel(Math.round(fElapsed / 1000)) || '不足1分') + '）';
         dom.btnFeedStart.hidden = true;
+        dom.btnFeedStart.disabled = false;
         dom.btnFeedStop.hidden = true;
         dom.btnFeedCancel.hidden = false;
         dom.btnSaveFeed.disabled = false;
@@ -843,7 +900,6 @@
       }
 
       // 2. Sleep timer
-      const st = timers.sleep;
       const sElapsed = Core.getTimerElapsedMs(st, now);
       dom.sleepTimerCard.setAttribute('data-state', st.status);
       dom.sleepTimerDisplay.textContent = Core.formatTimerClock(sElapsed, true);
@@ -854,13 +910,18 @@
         dom.sleepKindAuto.textContent = '自動分類：' + kind;
         dom.sleepTimerMeta.textContent = '開始瞓：' + Core.toLocalDateKey(st.startTime) + ' ' + Core.formatTimeHM(st.startTime) + '（鎖屏照計，任何家人手機均可撳起身）';
         dom.btnSleepStart.hidden = true;
+        dom.btnSleepStart.disabled = false;
         dom.btnSleepStop.hidden = false;
         dom.btnSleepCancel.hidden = false;
       } else {
-        dom.sleepTimerBadge.textContent = '○ 清醒中';
+        dom.sleepTimerBadge.textContent = sleepBlocked ? '🔒 餵奶中鎖定' : '○ 清醒中';
         dom.sleepKindAuto.textContent = '跨午夜會自動拆兩段';
-        dom.sleepTimerMeta.textContent = 'BB 瞓著時按「開始瞓覺」，就算鎖屏或由另一位家人部機撳起身都準確計時';
+        dom.sleepTimerMeta.textContent = sleepBlocked
+          ? '目前有家人正為 BB 計時餵奶，為免同時出現餵奶及瞓覺衝突已暫時鎖定'
+          : 'BB 瞓著時按「開始瞓覺」，就算鎖屏或由另一位家人部機撳起身都準確計時';
         dom.btnSleepStart.hidden = false;
+        dom.btnSleepStart.disabled = sleepBlocked;
+        dom.btnSleepStart.textContent = sleepBlocked ? '🔒 餵奶計時中（已鎖定）' : '🌙 開始瞓覺';
         dom.btnSleepStop.hidden = true;
         dom.btnSleepCancel.hidden = true;
       }

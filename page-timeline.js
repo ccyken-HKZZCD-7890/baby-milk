@@ -1,5 +1,7 @@
 /* ==========================================================================
    BB成長記錄表 — page-timeline.js（分頁二：每日 24 小時時間線＋離線圖片匯出）
+   v4 修正：有持續時長嘅食奶／瞓覺按真實比例填滿佔格（44px/小時），
+           同時段重疊事件自動並排顯示，絕不推去錯嘅鐘點。
    ========================================================================== */
 (function (global) {
   'use strict';
@@ -101,7 +103,7 @@
 
       const canvas = document.createElement('div');
       canvas.className = 'tl-canvas';
-      const HOUR_PX = 32; // 24 * 32 = 768px
+      const HOUR_PX = 44; // 24 * 44 = 1056px — 1h = 44px exact proportion
 
       // Hour grid lines & labels
       for (let hr = 0; hr <= 24; hr += 1) {
@@ -120,12 +122,12 @@
         }
       }
 
-      // Left sleep lane
+      // Left sleep lane (exact proportional height)
       const sleepLane = document.createElement('div');
       sleepLane.className = 'tl-sleep-lane';
       data.sleepSegments.forEach(function (seg) {
-        const topPx = Math.round(seg.startHour * HOUR_PX) + 1;
-        const heightPx = Math.max(18, Math.round((seg.endHour - seg.startHour) * HOUR_PX) - 2);
+        const topPx = Math.round(seg.startHour * HOUR_PX);
+        const heightPx = Math.max(20, Math.round((seg.endHour - seg.startHour) * HOUR_PX));
         const block = document.createElement('div');
         block.className = 'tl-sleep-block ' + seg.sleepKind;
         block.style.top = topPx + 'px';
@@ -137,7 +139,7 @@
         l1.textContent = tag;
         block.appendChild(l1);
 
-        if (heightPx >= 34) {
+        if (heightPx >= 32) {
           const l2 = document.createElement('span');
           l2.textContent = seg.startLabel + '–' + seg.endLabel;
           block.appendChild(l2);
@@ -146,21 +148,37 @@
       });
       canvas.appendChild(sleepLane);
 
-      // Right event lane with gentle collision-avoidance vertical stacking
+      // Right event lane — true proportional blocks + automatic side-by-side overlap layout
       const eventLane = document.createElement('div');
       eventLane.className = 'tl-event-lane';
-      let lastBottomPx = -10;
+      const laidOut = Core.layoutTimelineEvents(data.events, HOUR_PX);
 
-      data.events.forEach(function (ev) {
-        const idealTop = Math.round(ev.hourFloat * HOUR_PX) - 12;
-        const clampedTop = Math.max(2, Math.min(24 * HOUR_PX - 26, Math.max(idealTop, lastBottomPx + 3)));
-        lastBottomPx = clampedTop + 24;
-
+      laidOut.forEach(function (item) {
+        const ev = item.ev;
         const pill = document.createElement('button');
         pill.type = 'button';
-        pill.className = 'tl-event-pill cat-' + ev.record.category;
-        pill.style.top = clampedTop + 'px';
-        pill.textContent = ev.timeLabel + '  ' + ev.shortText;
+        pill.className = 'tl-event-pill cat-' + ev.record.category + (ev.hasDuration ? ' has-duration' : '');
+        pill.style.top = item.topPx + 'px';
+        pill.style.height = item.heightPx + 'px';
+
+        // Side-by-side columns when overlapping in time
+        const colW = 100 / item.colCount;
+        const leftPct = item.colIndex * colW;
+        pill.style.left = 'calc(' + leftPct.toFixed(2) + '% + 4px)';
+        pill.style.width = 'calc(' + colW.toFixed(2) + '% - 6px)';
+
+        const titleEl = document.createElement('span');
+        titleEl.className = 'tl-ev-title';
+        titleEl.textContent = ev.timeLabel + ' ' + ev.shortText;
+        pill.appendChild(titleEl);
+
+        if (item.heightPx >= 38 && ev.record.note) {
+          const subEl = document.createElement('span');
+          subEl.className = 'tl-ev-sub';
+          subEl.textContent = ev.record.note;
+          pill.appendChild(subEl);
+        }
+
         pill.setAttribute('aria-label', '編輯 ' + ev.timeLabel + ' ' + ev.shortText);
         pill.addEventListener('click', function () {
           ctx.openEditModal(ev.record.id);
@@ -182,7 +200,7 @@
       dom.gridContainer.appendChild(canvas);
     }
 
-    /* --- Offline High-Res 24H Schedule PNG Exporter --- */
+    /* --- Offline High-Res 24H Schedule PNG Exporter (matching proportional geometry) --- */
     function renderTimelinePngDataUrl(dateKey) {
       const data = Core.getTimelineDataForDate(ctx.getRecords(), dateKey);
       const s = data.summary;
@@ -229,8 +247,8 @@
       const axisX = 112;
       const sleepX = 126;
       const sleepW = 164;
-      const evX = 308;
-      const evW = W - 52 - evX + 12;
+      const evLaneX = 308;
+      const evLaneW = W - 52 - evLaneX + 12;
 
       for (let hr = 0; hr <= 24; hr += 1) {
         const y = gridTop + hr * HOUR_PX;
@@ -248,10 +266,10 @@
         }
       }
 
-      // Draw sleep blocks
+      // Sleep blocks (exact proportional height)
       data.sleepSegments.forEach(function (seg) {
-        const sy = gridTop + Math.round(seg.startHour * HOUR_PX) + 2;
-        const sh = Math.max(24, Math.round((seg.endHour - seg.startHour) * HOUR_PX) - 4);
+        const sy = gridTop + Math.round(seg.startHour * HOUR_PX);
+        const sh = Math.max(24, Math.round((seg.endHour - seg.startHour) * HOUR_PX));
         g.fillStyle = seg.sleepKind === 'night' ? '#4a5d9e' : '#7a94d6';
         g.fillRect(sleepX, sy, sleepW, sh);
         g.fillStyle = '#ffffff';
@@ -260,27 +278,36 @@
         g.fillText(lbl + ' ' + seg.startLabel + '-' + seg.endLabel, sleepX + 8, sy + Math.min(sh / 2 + 6, 22));
       });
 
-      // Draw event cards
+      // Right-lane event blocks (exact proportional height + side-by-side columns)
       const colorMap = {
         feed: { bg: '#fde8d8', stroke: '#c9622e' },
         diaper: { bg: '#e1f3f0', stroke: '#248277' },
         health: { bg: '#fceaf0', stroke: '#b34b6b' },
         more: { bg: '#f2eaf9', stroke: '#7d569e' }
       };
-      let lastBottom = gridTop - 10;
-      data.events.forEach(function (ev) {
-        const idealY = gridTop + Math.round(ev.hourFloat * HOUR_PX) - 16;
-        const y = Math.max(gridTop + 2, Math.min(gridTop + GRID_H - 34, Math.max(idealY, lastBottom + 4)));
-        lastBottom = y + 32;
+      const laidOut = Core.layoutTimelineEvents(data.events, HOUR_PX);
+      laidOut.forEach(function (item) {
+        const ev = item.ev;
         const pal = colorMap[ev.record.category] || colorMap.feed;
+        const colW = evLaneW / item.colCount;
+        const x = evLaneX + item.colIndex * colW + 2;
+        const w = Math.max(80, colW - 6);
+        const y = gridTop + item.topPx;
+        const h = item.heightPx;
+
         g.fillStyle = pal.bg;
-        g.fillRect(evX, y, evW, 32);
+        g.fillRect(x, y, w, h);
+        g.strokeStyle = pal.stroke;
+        g.lineWidth = ev.hasDuration ? 2 : 1;
+        g.strokeRect(x, y, w, h);
         g.fillStyle = pal.stroke;
-        g.fillRect(evX, y, 6, 32);
+        g.fillRect(x, y, 6, h);
+
         g.fillStyle = '#2a1f1a';
-        g.font = 'bold 18px -apple-system, "PingFang HK", sans-serif';
-        const line = (ev.timeLabel + '  ' + ev.shortText + (ev.record.note ? ' · ' + ev.record.note : '')).slice(0, 38);
-        g.fillText(line, evX + 14, y + 22);
+        g.font = 'bold 17px -apple-system, "PingFang HK", sans-serif';
+        const maxChars = Math.max(12, Math.floor((w - 20) / 14));
+        const line = (ev.timeLabel + ' ' + ev.shortText).slice(0, maxChars);
+        g.fillText(line, x + 12, y + 20);
       });
 
       g.fillStyle = '#69554a';
