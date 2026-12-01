@@ -12,10 +12,14 @@
     const submitGuard = Core.createSubmitGuard(Core.SUBMIT_LOCK_MS);
 
     let activeMode = 'feed';
+    let selectedFeedMode = 'bottle';
+    let selectedBreastSide = 'left';
     let selectedMilkType = 'formula';
     let selectedDiaperType = 'wet';
+    let selectedUrineColor = 'pale_yellow';
     let selectedPoopColor = 'yellow';
-    let activeMoreItem = null; // { id, label, emoji, isCustom }
+    let pendingDiaperPhoto = null;
+    let activeMoreItem = null;
 
     const dom = {
       modeBtns: Array.from(document.querySelectorAll('.mode-btn')),
@@ -39,6 +43,12 @@
       btnFeedStart: document.getElementById('btn-feed-start'),
       btnFeedStop: document.getElementById('btn-feed-stop'),
       btnFeedCancel: document.getElementById('btn-feed-cancel'),
+      feedModeBtns: Array.from(document.querySelectorAll('.feed-mode-btn')),
+      bottleVolumeSection: document.getElementById('bottle-volume-section'),
+      breastSideSection: document.getElementById('breast-side-section'),
+      lastBreastHint: document.getElementById('last-breast-hint'),
+      breastSideBtns: Array.from(document.querySelectorAll('.breast-side-btn')),
+      bottleMilkTypeRow: document.getElementById('bottle-milk-type-row'),
       btnMlMinus: document.getElementById('btn-ml-minus'),
       btnMlPlus: document.getElementById('btn-ml-plus'),
       inputMl: document.getElementById('input-ml'),
@@ -62,14 +72,24 @@
       btnSleepStart: document.getElementById('btn-sleep-start'),
       btnSleepStop: document.getElementById('btn-sleep-stop'),
       btnSleepCancel: document.getElementById('btn-sleep-cancel'),
+      sleepTagBtns: Array.from(document.querySelectorAll('.quick-tag-btn')),
       inputSleepNote: document.getElementById('input-sleep-note'),
       btnSleepBackfill: document.getElementById('btn-sleep-backfill'),
 
       // Diaper
       diaperForm: document.getElementById('diaper-form'),
       diaperBtns: Array.from(document.querySelectorAll('.diaper-type-btn')),
+      urineSection: document.getElementById('urine-color-section'),
+      urineBtns: Array.from(document.querySelectorAll('.urine-color-btn')),
+      urineAlertBanner: document.getElementById('urine-alert-banner'),
       poopSection: document.getElementById('poop-color-section'),
       poopBtns: Array.from(document.querySelectorAll('.poop-color-btn')),
+      poopAlertBanner: document.getElementById('poop-alert-banner'),
+      inputDiaperPhoto: document.getElementById('input-diaper-photo'),
+      diaperPhotoStatus: document.getElementById('diaper-photo-status'),
+      btnClearDiaperPhoto: document.getElementById('btn-clear-diaper-photo'),
+      diaperPhotoThumbWrap: document.getElementById('diaper-photo-thumb-wrap'),
+      diaperPhotoThumb: document.getElementById('diaper-photo-thumb'),
       inputDiaperNote: document.getElementById('input-diaper-note'),
       diaperError: document.getElementById('diaper-error'),
       btnDiaperBackfill: document.getElementById('btn-diaper-backfill'),
@@ -182,6 +202,45 @@
       syncMlChips();
     });
 
+    function syncFeedModeUi() {
+      const isBreast = selectedFeedMode === 'breast';
+      dom.feedModeBtns.forEach(function (btn) {
+        btn.setAttribute('aria-pressed', String(btn.dataset.feedMode === selectedFeedMode));
+      });
+      dom.bottleVolumeSection.hidden = isBreast;
+      dom.bottleMilkTypeRow.hidden = isBreast;
+      dom.breastSideSection.hidden = !isBreast;
+
+      if (isBreast) {
+        const sum = Core.computeDashboardSummary(ctx.getRecords(), ctx.getTimers(), Date.now());
+        if (sum.latestBreast && sum.latestBreast.breastSide) {
+          const lastSide = Core.BREAST_SIDES[sum.latestBreast.breastSide] || '';
+          const recSide = sum.latestBreast.breastSide === 'left' ? '右邊' : (sum.latestBreast.breastSide === 'right' ? '左邊' : '左／右');
+          dom.lastBreastHint.textContent = '上次：' + lastSide + '（建議今次：' + recSide + '）';
+        } else {
+          dom.lastBreastHint.textContent = '尚未有親餵記錄';
+        }
+        dom.breastSideBtns.forEach(function (btn) {
+          btn.setAttribute('aria-pressed', String(btn.dataset.side === selectedBreastSide));
+        });
+      }
+    }
+
+    dom.feedModeBtns.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        selectedFeedMode = btn.dataset.feedMode === 'breast' ? 'breast' : 'bottle';
+        setError(dom.feedError, '');
+        syncFeedModeUi();
+      });
+    });
+
+    dom.breastSideBtns.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        selectedBreastSide = btn.dataset.side || 'left';
+        syncFeedModeUi();
+      });
+    });
+
     dom.milkChips.forEach(function (btn) {
       btn.addEventListener('click', function () {
         selectedMilkType = btn.dataset.milk || 'formula';
@@ -256,11 +315,23 @@
       if (!submitGuard.tryAcquire(Date.now())) return;
 
       try {
-        const chk = Core.validateAmount(dom.inputMl.value, selectedMilkType);
-        if (!chk.valid) {
-          setError(dom.feedError, chk.error);
-          dom.inputMl.focus();
-          return;
+        const isBreast = selectedFeedMode === 'breast';
+        let finalAmountMl = 0;
+        let finalMilkType = selectedMilkType;
+        let finalBreastSide = null;
+
+        if (isBreast) {
+          finalMilkType = 'direct';
+          finalBreastSide = selectedBreastSide;
+          finalAmountMl = 0;
+        } else {
+          const chk = Core.validateAmount(dom.inputMl.value, selectedMilkType);
+          if (!chk.valid) {
+            setError(dom.feedError, chk.error);
+            dom.inputMl.focus();
+            return;
+          }
+          finalAmountMl = chk.amountMl;
         }
 
         const now = Date.now();
@@ -272,8 +343,10 @@
         const rec = Core.normalizeRecord({
           id: Core.generateId(),
           category: 'feed',
-          amountMl: chk.amountMl,
-          milkType: selectedMilkType,
+          feedMode: isBreast ? 'breast' : 'bottle',
+          breastSide: finalBreastSide,
+          amountMl: finalAmountMl,
+          milkType: finalMilkType,
           note: Core.sanitizeNote(dom.inputFeedNote.value),
           timestamp: endTime || now,
           startTime: startTime,
@@ -290,6 +363,7 @@
         dom.feedNoteCounter.textContent = '0/' + Core.MAX_NOTE_LEN;
         setError(dom.feedError, '');
         syncMlChips();
+        syncFeedModeUi();
 
         if (hasTimer) {
           const timers = Object.assign({}, ctx.getTimers());
@@ -297,7 +371,9 @@
           ctx.updateTimers(timers);
         }
 
-        const msg = '已記錄 ' + (rec.amountMl > 0 ? rec.amountMl + ' ml' : '親餵') + '（' + Core.formatTimeHM(rec.timestamp) + '）';
+        const msg = isBreast
+          ? '已記錄親餵（' + (Core.BREAST_SIDES[finalBreastSide] || '左邊') + '）'
+          : '已記錄 ' + finalAmountMl + ' ml（' + Core.formatTimeHM(rec.timestamp) + '）';
         ctx.showToast(msg);
         ctx.announce(msg);
       } finally {
@@ -372,25 +448,106 @@
       );
     });
 
+    dom.sleepTagBtns.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        const tag = btn.dataset.sleepTag || '';
+        if (!tag) return;
+        const cur = dom.inputSleepNote.value.trim();
+        const parts = cur ? cur.split(/[、,，\s]+/).filter(Boolean) : [];
+        const idx = parts.indexOf(tag);
+        if (idx === -1) {
+          parts.push(tag);
+          btn.setAttribute('aria-pressed', 'true');
+        } else {
+          parts.splice(idx, 1);
+          btn.setAttribute('aria-pressed', 'false');
+        }
+        dom.inputSleepNote.value = parts.join('、').slice(0, Core.MAX_NOTE_LEN);
+      });
+    });
+
+    dom.inputSleepNote.addEventListener('input', function () {
+      const txt = dom.inputSleepNote.value;
+      dom.sleepTagBtns.forEach(function (btn) {
+        btn.setAttribute('aria-pressed', String(txt.indexOf(btn.dataset.sleepTag || '') !== -1));
+      });
+    });
+
     dom.btnSleepBackfill.addEventListener('click', function () {
       ctx.openEditModal(null, 'sleep');
     });
 
-    /* --- 4. Diaper Mode --- */
+    /* --- 4. Diaper Mode (Urine Color + Dark Yellow Alert + Poop 🚨 Alert + Photo) --- */
+    function clearPendingPhoto() {
+      pendingDiaperPhoto = null;
+      dom.inputDiaperPhoto.value = '';
+      dom.diaperPhotoStatus.textContent = '未附相片（可選）';
+      dom.btnClearDiaperPhoto.hidden = true;
+      dom.diaperPhotoThumbWrap.hidden = true;
+      dom.diaperPhotoThumb.removeAttribute('src');
+    }
+
+    dom.inputDiaperPhoto.addEventListener('change', async function () {
+      const file = dom.inputDiaperPhoto.files && dom.inputDiaperPhoto.files[0];
+      if (!file) return;
+      if (!ctx.photoEngine) {
+        setError(dom.diaperError, '相片模組尚未就緒');
+        return;
+      }
+      dom.diaperPhotoStatus.textContent = '正在壓縮相片…';
+      try {
+        const compressed = await ctx.photoEngine.compressImageFile(file, 1200);
+        const photoId = 'ph_' + Core.generateId().replace(/[^a-zA-Z0-9]/g, '').slice(0, 16);
+        pendingDiaperPhoto = {
+          photoId: photoId,
+          dataUrl: compressed.dataUrl,
+          base64: compressed.base64,
+          mimeType: compressed.mimeType,
+          fileName: Core.toLocalDateKey(Date.now()) + '_' + Core.formatTimeHM(Date.now()).replace(':', '') + '_' + selectedDiaperType + '.jpg'
+        };
+        dom.diaperPhotoThumb.src = compressed.dataUrl;
+        dom.diaperPhotoThumbWrap.hidden = false;
+        dom.diaperPhotoStatus.textContent = '已附相片（已壓縮，連網自動存 Drive）';
+        dom.btnClearDiaperPhoto.hidden = false;
+        setError(dom.diaperError, '');
+      } catch (err) {
+        clearPendingPhoto();
+        setError(dom.diaperError, err && err.message ? err.message : '處理相片失敗');
+      }
+    });
+
+    dom.btnClearDiaperPhoto.addEventListener('click', clearPendingPhoto);
+
     function syncDiaperUi() {
       dom.diaperBtns.forEach(function (btn) {
         btn.setAttribute('aria-pressed', String(btn.dataset.diaper === selectedDiaperType));
       });
+      const hasUrine = selectedDiaperType === 'wet' || selectedDiaperType === 'both';
       const showPoop = selectedDiaperType === 'dirty' || selectedDiaperType === 'both';
+
+      dom.urineSection.hidden = !hasUrine;
+      dom.urineBtns.forEach(function (btn) {
+        btn.setAttribute('aria-pressed', String(btn.dataset.urine === selectedUrineColor));
+      });
+      dom.urineAlertBanner.hidden = !(hasUrine && selectedUrineColor === 'dark_yellow');
+
       dom.poopSection.hidden = !showPoop;
       dom.poopBtns.forEach(function (btn) {
         btn.setAttribute('aria-pressed', String(btn.dataset.color === selectedPoopColor));
       });
+      dom.poopAlertBanner.hidden = !(showPoop && selectedPoopColor === 'abnormal');
     }
 
     dom.diaperBtns.forEach(function (btn) {
       btn.addEventListener('click', function () {
         selectedDiaperType = btn.dataset.diaper || 'wet';
+        syncDiaperUi();
+      });
+    });
+
+    dom.urineBtns.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        selectedUrineColor = btn.dataset.urine || 'pale_yellow';
         syncDiaperUi();
       });
     });
@@ -402,17 +559,33 @@
       });
     });
 
-    dom.diaperForm.addEventListener('submit', function (e) {
+    dom.diaperForm.addEventListener('submit', async function (e) {
       e.preventDefault();
       if (!submitGuard.tryAcquire(Date.now())) return;
       try {
         const now = Date.now();
+        const hasUrine = selectedDiaperType === 'wet' || selectedDiaperType === 'both';
         const hasPoop = selectedDiaperType === 'dirty' || selectedDiaperType === 'both';
+        let photoId = null;
+
+        if (pendingDiaperPhoto && ctx.photoEngine) {
+          photoId = pendingDiaperPhoto.photoId;
+          await ctx.photoEngine.putEntry({
+            photoId: photoId,
+            dataUrl: pendingDiaperPhoto.dataUrl,
+            fileName: pendingDiaperPhoto.fileName,
+            pendingUpload: true,
+            createdAt: now
+          });
+        }
+
         const rec = Core.normalizeRecord({
           id: Core.generateId(),
           category: 'diaper',
           diaperType: selectedDiaperType,
+          urineColor: hasUrine ? selectedUrineColor : null,
           poopColor: hasPoop ? selectedPoopColor : null,
+          photoId: photoId,
           note: Core.sanitizeNote(dom.inputDiaperNote.value),
           timestamp: now,
           createdAt: now,
@@ -420,8 +593,11 @@
         });
         ctx.addRecord(rec);
         dom.inputDiaperNote.value = '';
+        clearPendingPhoto();
         setError(dom.diaperError, '');
-        const msg = '已記錄換片：' + Core.DIAPER_TYPES[rec.diaperType];
+
+        const alertSuffix = ((hasUrine && selectedUrineColor === 'dark_yellow') || (hasPoop && selectedPoopColor === 'abnormal')) ? ' 🚨' : '';
+        const msg = '已記錄換片：' + Core.DIAPER_TYPES[rec.diaperType] + alertSuffix;
         ctx.showToast(msg);
         ctx.announce(msg);
       } finally {
@@ -604,6 +780,32 @@
         const f2 = buildField('more-doc-diag', '重點／醫囑（選填）', 'text', '例：覆診正常、開咗收鼻水藥');
         dom.moreDynamicFields.appendChild(f1.wrap);
         dom.moreDynamicFields.appendChild(f2.wrap);
+      } else if (item.id === 'care') {
+        const f1 = buildField('more-care-detail', '護理項目（可點下方快捷標籤）', 'text', '例：臍帶乾爽');
+        const chips = document.createElement('div');
+        chips.className = 'preset-chips';
+        Core.CARE_TAGS.forEach(function (t) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'preset-chip';
+          b.textContent = t;
+          b.addEventListener('click', function () {
+            const cur = f1.input.value.trim();
+            const arr = cur ? cur.split(/[、,，\s]+/).filter(Boolean) : [];
+            if (arr.indexOf(t) === -1) arr.push(t);
+            f1.input.value = arr.join('、');
+          });
+          chips.appendChild(b);
+        });
+        dom.moreDynamicFields.appendChild(f1.wrap);
+        dom.moreDynamicFields.appendChild(chips);
+      } else if (item.id === 'note_entry') {
+        dom.inputMoreNote.maxLength = 500;
+        dom.inputMoreNote.placeholder = '寫低筆記（最多 500 字，例：覆診問題、陪月交帶、成長里程碑…）';
+        const hint = document.createElement('p');
+        hint.className = 'helper-text';
+        hint.textContent = '專為較長筆記而設（上限 500 字），可直接喺下方「備註」輸入。';
+        dom.moreDynamicFields.appendChild(hint);
       } else if (item.id === 'bath') {
         const hint = document.createElement('p');
         hint.className = 'helper-text';
@@ -668,6 +870,8 @@
 
     dom.btnCloseMoreCard.addEventListener('click', function () {
       activeMoreItem = null;
+      dom.inputMoreNote.maxLength = Core.MAX_NOTE_LEN;
+      dom.inputMoreNote.placeholder = '輸入補充資料（選填）';
       dom.moreActiveCard.hidden = true;
       renderMoreGrid();
     });
@@ -737,6 +941,11 @@
           const c = Core.sanitizeText((document.getElementById('more-doc-clinic') || {}).value || '', 30);
           const d = Core.sanitizeText((document.getElementById('more-doc-diag') || {}).value || '', 40);
           extra.detailText = [c, d].filter(Boolean).join(' · ') || '覆診 / 睇醫生';
+        } else if (activeMoreItem.id === 'care') {
+          extra.detailText = Core.sanitizeText((document.getElementById('more-care-detail') || {}).value || '日常護理', 50);
+        } else if (activeMoreItem.id === 'note_entry') {
+          extra.note = Core.sanitizeText(dom.inputMoreNote.value, 500);
+          extra.detailText = extra.note ? extra.note.slice(0, 28) + (extra.note.length > 28 ? '…' : '') : '日常筆記';
         } else if (activeMoreItem.id === 'bath') {
           extra.detailText = '完成沖涼';
         } else {
@@ -746,6 +955,8 @@
         const rec = Core.normalizeRecord(extra);
         ctx.addRecord(rec);
         activeMoreItem = null;
+        dom.inputMoreNote.maxLength = Core.MAX_NOTE_LEN;
+        dom.inputMoreNote.placeholder = '輸入補充資料（選填）';
         dom.moreActiveCard.hidden = true;
         renderMoreGrid();
         const msg = '已記錄：' + Core.formatRecordShortSummary(rec);
@@ -928,6 +1139,7 @@
     }
 
     function render() {
+      syncFeedModeUi();
       syncMilkChips();
       syncMlChips();
       syncDiaperUi();

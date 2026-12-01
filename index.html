@@ -27,12 +27,12 @@
       <div class="brand">
         <span class="brand-icon" aria-hidden="true">🍼</span>
         <h1 class="brand-title">BB成長記錄表</h1>
-        <span id="app-version-badge" class="version-badge" aria-label="目前版本 v0.5">v0.5</span>
+        <span id="app-version-badge" class="version-badge" aria-label="目前版本 v0.6">v0.6</span>
       </div>
       <div class="header-actions">
         <button id="btn-open-sync" type="button" class="icon-btn" aria-label="設定或執行5人雲端同步">
           <span id="sync-dot" class="sync-dot" data-state="offline" aria-hidden="true">●</span>
-          <span id="sync-status-label" class="btn-label">同步</span>
+          <span id="sync-status-label" class="btn-label">多人同步</span>
         </button>
         <button id="btn-open-share" type="button" class="icon-btn" aria-label="分享、匯出與備份記錄">
           <span aria-hidden="true">📤</span>
@@ -99,46 +99,64 @@
             </div>
 
             <div class="card-block">
-              <div class="amount-header">
-                <label for="input-ml" class="field-label">食咗幾多奶 (ml)</label>
-                <span class="field-hint">1–500 ml（親餵可留空）</span>
-              </div>
-              <div class="stepper-row">
-                <button id="btn-ml-minus" type="button" class="btn-step" aria-label="減少 10 毫升">−10</button>
-                <div class="ml-input-wrap">
-                  <input
-                    id="input-ml"
-                    name="amountMl"
-                    type="text"
-                    inputmode="numeric"
-                    pattern="[0-9]*"
-                    autocomplete="off"
-                    placeholder="0"
-                    aria-describedby="feed-error"
-                  >
-                  <span class="unit-label" aria-hidden="true">ml</span>
-                </div>
-                <button id="btn-ml-plus" type="button" class="btn-step" aria-label="增加 10 毫升">+10</button>
+              <div class="feed-mode-toggle" role="group" aria-label="餵奶方式">
+                <button type="button" class="feed-mode-btn" data-feed-mode="bottle" aria-pressed="true">🍼 飲奶量 (ml)</button>
+                <button type="button" class="feed-mode-btn" data-feed-mode="breast" aria-pressed="false">🤱 親餵</button>
               </div>
 
-              <div class="quick-ml-grid" role="group" aria-label="常用奶量快捷鍵">
-                <button type="button" class="ml-chip" data-ml="30" aria-pressed="false">30</button>
-                <button type="button" class="ml-chip" data-ml="60" aria-pressed="false">60</button>
-                <button type="button" class="ml-chip" data-ml="90" aria-pressed="false">90</button>
-                <button type="button" class="ml-chip" data-ml="120" aria-pressed="false">120</button>
-                <button type="button" class="ml-chip" data-ml="180" aria-pressed="false">180</button>
-                <button type="button" class="ml-chip" data-ml="240" aria-pressed="false">240</button>
+              <div id="bottle-volume-section" class="sub-block-stack">
+                <div class="amount-header">
+                  <label for="input-ml" class="field-label">食咗幾多奶 (ml)</label>
+                  <span class="field-hint">1–500 ml</span>
+                </div>
+                <div class="stepper-row">
+                  <button id="btn-ml-minus" type="button" class="btn-step" aria-label="減少 10 毫升">−10</button>
+                  <div class="ml-input-wrap">
+                    <input
+                      id="input-ml"
+                      name="amountMl"
+                      type="text"
+                      inputmode="numeric"
+                      pattern="[0-9]*"
+                      autocomplete="off"
+                      placeholder="0"
+                      aria-describedby="feed-error"
+                    >
+                    <span class="unit-label" aria-hidden="true">ml</span>
+                  </div>
+                  <button id="btn-ml-plus" type="button" class="btn-step" aria-label="增加 10 毫升">+10</button>
+                </div>
+
+                <div class="quick-ml-grid" role="group" aria-label="常用奶量快捷鍵">
+                  <button type="button" class="ml-chip" data-ml="30" aria-pressed="false">30</button>
+                  <button type="button" class="ml-chip" data-ml="60" aria-pressed="false">60</button>
+                  <button type="button" class="ml-chip" data-ml="90" aria-pressed="false">90</button>
+                  <button type="button" class="ml-chip" data-ml="120" aria-pressed="false">120</button>
+                  <button type="button" class="ml-chip" data-ml="180" aria-pressed="false">180</button>
+                  <button type="button" class="ml-chip" data-ml="240" aria-pressed="false">240</button>
+                </div>
+              </div>
+
+              <div id="breast-side-section" class="sub-block-stack" hidden>
+                <div class="amount-header">
+                  <span class="field-label">親餵邊一邊</span>
+                  <span id="last-breast-hint" class="field-hint">上次親餵：--</span>
+                </div>
+                <div class="breast-side-grid" role="group" aria-label="親餵邊一邊">
+                  <button type="button" class="breast-side-btn" data-side="left" aria-pressed="true">左邊</button>
+                  <button type="button" class="breast-side-btn" data-side="right" aria-pressed="false">右邊</button>
+                  <button type="button" class="breast-side-btn" data-side="both" aria-pressed="false">兩邊</button>
+                </div>
               </div>
 
               <p id="feed-error" class="field-error" role="alert" hidden></p>
             </div>
 
             <div class="card-block">
-              <div class="milk-type-row" role="group" aria-label="奶類選擇">
+              <div id="bottle-milk-type-row" class="milk-type-row" role="group" aria-label="奶類選擇">
                 <button type="button" class="milk-chip" data-milk="formula" aria-pressed="true">配方奶</button>
                 <button type="button" class="milk-chip" data-milk="breast_bottle" aria-pressed="false">母乳瓶餵</button>
                 <button type="button" class="milk-chip" data-milk="mixed" aria-pressed="false">混合</button>
-                <button type="button" class="milk-chip" data-milk="direct" aria-pressed="false">親餵</button>
               </div>
               <div class="note-row">
                 <label for="input-feed-note" class="sr-only">食奶備註（最多 120 字）</label>
@@ -192,13 +210,19 @@
             </div>
 
             <div class="card-block">
-              <label for="input-sleep-note" class="field-label">瞓覺備註（選填，撳起身時一併寫入）</label>
+              <div class="amount-header">
+                <label for="input-sleep-note" class="field-label">瞓覺備註（選填，撳起身時一併寫入）</label>
+                <div class="quick-tag-row" role="group" aria-label="瞓覺快捷標籤">
+                  <button type="button" class="quick-tag-btn" data-sleep-tag="溢奶" aria-pressed="false">溢奶</button>
+                  <button type="button" class="quick-tag-btn" data-sleep-tag="哭鬧" aria-pressed="false">哭鬧</button>
+                </div>
+              </div>
               <input
                 id="input-sleep-note"
                 type="text"
                 maxlength="120"
                 autocomplete="off"
-                placeholder="例：自己入睡、中間扭計一次、抱睡…"
+                placeholder="可點上方「溢奶／哭鬧」或自行輸入…"
               >
               <button id="btn-sleep-backfill" type="button" class="btn-secondary btn-full">
                 + 忘記開計時？手動補錄剛才瞓覺時間
@@ -218,6 +242,27 @@
                 <button type="button" class="diaper-type-btn" data-diaper="both" aria-pressed="false">💧💩 尿＋大便</button>
               </div>
 
+              <div id="urine-color-section" class="poop-section">
+                <span class="field-label">小便顏色</span>
+                <div class="urine-color-grid" role="group" aria-label="小便顏色">
+                  <button type="button" class="urine-color-btn" data-urine="clear" aria-pressed="false">
+                    <span class="swatch swatch-clear" aria-hidden="true"></span>
+                    <span>透明</span>
+                  </button>
+                  <button type="button" class="urine-color-btn" data-urine="pale_yellow" aria-pressed="true">
+                    <span class="swatch swatch-pale-yellow" aria-hidden="true"></span>
+                    <span>淡黃</span>
+                  </button>
+                  <button type="button" class="urine-color-btn" data-urine="dark_yellow" aria-pressed="false">
+                    <span class="swatch swatch-dark-yellow" aria-hidden="true"></span>
+                    <span>深黃 🚨</span>
+                  </button>
+                </div>
+                <div id="urine-alert-banner" class="alert-banner" role="alert" hidden>
+                  🚨 小便深黃：可能水份或奶量不足，請留意全日濕片有冇達標（參考每日 ≥6 片）及 BB 精神。
+                </div>
+              </div>
+
               <div id="poop-color-section" class="poop-section" hidden>
                 <span class="field-label">大便顏色（參考母嬰健康院便便卡）</span>
                 <div class="poop-color-grid" role="group" aria-label="大便顏色">
@@ -235,9 +280,24 @@
                   </button>
                   <button type="button" class="poop-color-btn" data-color="abnormal" aria-pressed="false">
                     <span class="swatch swatch-pale" aria-hidden="true"></span>
-                    <span>淺白/紅 (留意)</span>
+                    <span>淺白/紅 🚨</span>
                   </button>
                 </div>
+                <div id="poop-alert-banner" class="alert-banner" role="alert" hidden>
+                  🚨 便便顏色異常（淺白／灰白／帶紅）：請對照衞生署嬰兒大便顏色卡，及早向母嬰健康院或醫生查詢。
+                </div>
+              </div>
+
+              <div class="photo-attach-box">
+                <label for="input-diaper-photo" class="btn-secondary photo-pick-label">
+                  📷 影相／揀相存入 Google Drive
+                </label>
+                <input id="input-diaper-photo" type="file" accept="image/*" class="sr-only">
+                <span id="diaper-photo-status" class="helper-text">未附相片（可選）</span>
+                <button id="btn-clear-diaper-photo" type="button" class="btn-mini" hidden>移除相片</button>
+              </div>
+              <div id="diaper-photo-thumb-wrap" class="photo-thumb-wrap" hidden>
+                <img id="diaper-photo-thumb" alt="已揀取嘅換片相片預覽">
               </div>
 
               <div class="form-field">
@@ -601,7 +661,7 @@
   <div id="modal-sync" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-sync-title" hidden>
     <div class="modal-card">
       <div class="modal-header">
-        <h2 id="modal-sync-title">☁️ 5 人免費雲端同步 (Google Sheets)</h2>
+        <h2 id="modal-sync-title">☁️ 多人免費雲端同步 (Google Sheets)</h2>
         <button id="btn-close-sync" type="button" class="btn-close-modal" aria-label="關閉同步設定視窗">✕</button>
       </div>
       <div class="modal-body">
@@ -739,6 +799,24 @@
     </div>
   </div>
 
+  <div id="modal-photo" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-photo-title" hidden>
+    <div class="modal-card modal-compact">
+      <div class="modal-header">
+        <h2 id="modal-photo-title">📷 換片相片</h2>
+        <button id="btn-close-photo" type="button" class="btn-close-modal" aria-label="關閉相片視窗">✕</button>
+      </div>
+      <div class="modal-body">
+        <p id="photo-viewer-meta" class="helper-text"></p>
+        <div id="photo-viewer-loading" class="helper-text" hidden>正在載入相片…</div>
+        <img id="photo-viewer-img" class="photo-full-img" alt="BB 換片相片" hidden>
+        <p id="photo-viewer-error" class="field-error" role="alert" hidden></p>
+        <div class="modal-footer">
+          <button id="btn-photo-done" type="button" class="btn-primary">關閉</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- ==================== 通用無障礙確認彈窗 ==================== -->
   <div id="modal-confirm" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-confirm-title" hidden>
     <div class="modal-card modal-compact">
@@ -764,6 +842,7 @@
 
   <!-- 改良隔離架構：按依賴順序平層載入（零打包工具、零外部套件） -->
   <script src="./core.js" defer></script>
+  <script src="./photo.js" defer></script>
   <script src="./sync.js" defer></script>
   <script src="./page-record.js" defer></script>
   <script src="./page-timeline.js" defer></script>

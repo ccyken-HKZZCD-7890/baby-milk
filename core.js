@@ -4,7 +4,7 @@
 (function (global) {
   'use strict';
 
-  const APP_VERSION = 'v0.5';
+  const APP_VERSION = 'v0.6';
   const DATA_VERSION = 2;
   const STORAGE_KEY = 'baby-tracker.records.v2';
   const BACKUP_KEY = 'baby-tracker.backup.v2';
@@ -39,27 +39,27 @@
     more: '更多'
   });
 
+  const FEED_MODES = Object.freeze({ bottle: '飲奶量 (ml)', breast: '親餵' });
+  const BREAST_SIDES = Object.freeze({ left: '左邊', right: '右邊', both: '兩邊' });
   const MILK_TYPES = Object.freeze({
     formula: '配方奶',
     breast_bottle: '母乳瓶餵',
     mixed: '混合',
     direct: '親餵'
   });
-
-  const DIAPER_TYPES = Object.freeze({
-    wet: '尿 (濕片)',
-    dirty: '大便',
-    both: '尿＋大便'
-  });
-
+  const DIAPER_TYPES = Object.freeze({ wet: '尿 (濕片)', dirty: '大便', both: '尿＋大便' });
+  const URINE_COLORS = Object.freeze({ clear: '透明', pale_yellow: '淡黃', dark_yellow: '深黃 🚨' });
   const POOP_COLORS = Object.freeze({
     yellow: '黃色(正常)',
     green: '綠色(正常)',
     brown: '啡色(正常)',
-    abnormal: '淺白/紅(留意)'
+    abnormal: '淺白/紅 🚨'
   });
-
+  const SLEEP_TAGS = Object.freeze(['溢奶', '哭鬧']);
+  const CARE_TAGS = Object.freeze(['臍帶乾爽', '臍帶護理', '搽護臀膏', '剪指甲', '抹面/口腔']);
   const BUILTIN_MORE_TYPES = Object.freeze([
+    { id: 'care', label: '日常護理', emoji: '🩹' },
+    { id: 'note_entry', label: '筆記', emoji: '📝' },
     { id: 'pump', label: '泵奶', emoji: '🤱' },
     { id: 'med', label: '維他命D/食藥', emoji: '💊' },
     { id: 'bath', label: '沖涼', emoji: '🛁' },
@@ -277,18 +277,20 @@
     };
 
     if (category === 'feed') {
+      const feedMode = raw.feedMode === 'breast' || raw.milkType === 'direct' ? 'breast' : 'bottle';
+      const breastSide = hasKey(BREAST_SIDES, raw.breastSide) ? raw.breastSide : (feedMode === 'breast' ? 'left' : null);
       let rawMl = raw.amountMl;
       if (rawMl === undefined) rawMl = raw.ml;
       if (rawMl === undefined) rawMl = raw.amount;
-      const milkType = hasKey(MILK_TYPES, raw.milkType)
-        ? raw.milkType
-        : hasKey(MILK_TYPES, raw.type) ? raw.type : 'formula';
-
+      const milkType = feedMode === 'breast'
+        ? 'direct'
+        : (hasKey(MILK_TYPES, raw.milkType) ? raw.milkType : (hasKey(MILK_TYPES, raw.type) ? raw.type : 'formula'));
       let amountMl = 0;
-      if (typeof rawMl === 'number' && Number.isFinite(rawMl)) {
+      if (feedMode === 'breast') {
+        amountMl = 0;
+      } else if (typeof rawMl === 'number' && Number.isFinite(rawMl)) {
         const rounded = Math.round(rawMl);
-        if (rounded < 0 || rounded > MAX_ML) return null;
-        if (rounded === 0 && milkType !== 'direct') return null;
+        if (rounded < MIN_ML || rounded > MAX_ML) return null;
         amountMl = rounded;
       } else {
         const chk = validateAmount(rawMl, milkType);
@@ -313,6 +315,8 @@
         durationSec = null;
       }
 
+      base.feedMode = feedMode;
+      base.breastSide = breastSide;
       base.amountMl = amountMl;
       base.milkType = milkType;
       base.startTime = startTime;
@@ -345,10 +349,14 @@
 
     if (category === 'diaper') {
       const diaperType = hasKey(DIAPER_TYPES, raw.diaperType) ? raw.diaperType : 'wet';
+      const hasUrine = diaperType === 'wet' || diaperType === 'both';
       const hasPoop = diaperType === 'dirty' || diaperType === 'both';
-      const poopColor = hasPoop && hasKey(POOP_COLORS, raw.poopColor) ? raw.poopColor : (hasPoop ? 'yellow' : null);
+      const urineColor = hasUrine ? (hasKey(URINE_COLORS, raw.urineColor) ? raw.urineColor : 'pale_yellow') : null;
+      const poopColor = hasPoop ? (hasKey(POOP_COLORS, raw.poopColor) ? raw.poopColor : 'yellow') : null;
       base.diaperType = diaperType;
+      base.urineColor = urineColor;
       base.poopColor = poopColor;
+      if (typeof raw.photoId === 'string' && raw.photoId.trim()) base.photoId = sanitizeText(raw.photoId, 80);
       return base;
     }
 
@@ -371,6 +379,7 @@
       return base;
     }
 
+    if (category === 'more' && raw.subType === 'note_entry') base.note = sanitizeText(raw.note, 500);
     // category === 'more'
     const subType = sanitizeText(raw.subType || 'custom', 40) || 'custom';
     const builtin = BUILTIN_MORE_TYPES.find(function (t) { return t.id === subType; });
@@ -694,18 +703,21 @@
   function formatRecordShortSummary(r) {
     if (!r) return '';
     if (r.category === 'feed') {
-      const vol = r.amountMl > 0 ? r.amountMl + 'ml' : '親餵';
-      const type = MILK_TYPES[r.milkType] || '';
       const dur = r.durationSec ? ' · ' + formatDurationLabel(r.durationSec) : '';
+      if (r.feedMode === 'breast' || r.milkType === 'direct') {
+        return '親餵（' + (BREAST_SIDES[r.breastSide] || '左邊') + '）' + dur;
+      }
+      const vol = r.amountMl > 0 ? r.amountMl + 'ml' : '0ml';
+      const type = MILK_TYPES[r.milkType] || '';
       return '食奶 ' + vol + (type ? ' (' + type + ')' : '') + dur;
     }
-    if (r.category === 'sleep') {
-      return '瞓覺 ' + formatDurationLabel(r.durationSec);
-    }
+    if (r.category === 'sleep') return '瞓覺 ' + formatDurationLabel(r.durationSec);
     if (r.category === 'diaper') {
       const base = DIAPER_TYPES[r.diaperType] || '換片';
-      const col = r.poopColor ? '・' + (POOP_COLORS[r.poopColor] || '') : '';
-      return '換片 ' + base + col;
+      const uCol = r.urineColor ? '尿:' + (URINE_COLORS[r.urineColor] || '') : '';
+      const pCol = r.poopColor ? '屎:' + (POOP_COLORS[r.poopColor] || '') : '';
+      const det = [uCol, pCol].filter(Boolean).join(' / ');
+      return '換片 ' + base + (det ? '・' + det : '') + (r.photoId ? ' 📷' : '');
     }
     if (r.category === 'health') {
       const parts = [];
@@ -1329,6 +1341,7 @@
     let todayWet = 0;
     let todayDirty = 0;
     let latestFeed = null;
+    let latestBreast = null;
     let latestSleep = null;
     let latestWeight = null;
     let latestHeight = null;
@@ -1339,6 +1352,7 @@
 
       if (r.category === 'feed') {
         if (!latestFeed) latestFeed = r;
+        if (!latestBreast && (r.feedMode === 'breast' || r.milkType === 'direct')) latestBreast = r;
         if (key === todayKey) {
           todayFeedCount += 1;
           todayMl += r.amountMl || 0;
@@ -1378,6 +1392,7 @@
       todayFeedCount: todayFeedCount,
       todayWet: todayWet,
       todayDirty: todayDirty,
+      latestBreast: latestBreast,
       latestRecord: active.length > 0 ? active[0] : null,
       latestWeight: latestWeight,
       latestHeight: latestHeight
@@ -1641,9 +1656,14 @@
     MAX_NOTE_LEN: MAX_NOTE_LEN,
     SUBMIT_LOCK_MS: SUBMIT_LOCK_MS,
     CATEGORIES: CATEGORIES,
+    FEED_MODES: FEED_MODES,
+    BREAST_SIDES: BREAST_SIDES,
     MILK_TYPES: MILK_TYPES,
     DIAPER_TYPES: DIAPER_TYPES,
+    URINE_COLORS: URINE_COLORS,
     POOP_COLORS: POOP_COLORS,
+    SLEEP_TAGS: SLEEP_TAGS,
+    CARE_TAGS: CARE_TAGS,
     BUILTIN_MORE_TYPES: BUILTIN_MORE_TYPES,
     generateId: generateId,
     escapeHtml: escapeHtml,

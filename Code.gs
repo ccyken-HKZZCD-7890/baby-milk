@@ -32,7 +32,8 @@ function doPost(e) {
     if (!body || String(body.secret || '') !== String(FAMILY_SECRET)) {
       return jsonOut({ ok: false, error: '家庭同步密碼錯誤' });
     }
-
+    if (body.action === 'uploadPhoto') return handleUploadPhoto_(body);
+    if (body.action === 'getPhoto') return handleGetPhoto_(body);
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const recSheet = ensureRecordsSheet_(ss);
     const stateSheet = ensureStateSheet_(ss);
@@ -229,4 +230,48 @@ function mergeCustomTypes_(serverList, clientList) {
 
 function jsonOut(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+function getOrCreatePhotoFolder_() {
+  var name = 'BB成長記錄_換片相片';
+  var it = DriveApp.getFoldersByName(name);
+  if (it.hasNext()) return it.next();
+  return DriveApp.createFolder(name);
+}
+
+function handleUploadPhoto_(body) {
+  try {
+    var photoId = String(body.photoId || '').replace(/[^a-zA-Z0-9_-]/g, '');
+    if (!photoId || !body.base64) return jsonOut({ ok: false, error: '相片資料不完整' });
+    var folder = getOrCreatePhotoFolder_();
+    var fileName = String(body.fileName || (photoId + '.jpg')).replace(/[\\/:*?"<>|]/g, '_');
+    var existing = folder.getFilesByName(fileName);
+    var file = existing.hasNext() ? existing.next() : folder.createFile(Utilities.newBlob(Utilities.base64Decode(String(body.base64)), String(body.mimeType || 'image/jpeg'), fileName));
+    file.setDescription('photoId:' + photoId);
+    return jsonOut({ ok: true, photoId: photoId, fileId: file.getId() });
+  } catch (err) {
+    return jsonOut({ ok: false, error: '上載相片至 Google Drive 失敗：' + String(err && err.message ? err.message : err) });
+  }
+}
+
+function handleGetPhoto_(body) {
+  try {
+    var photoId = String(body.photoId || '').replace(/[^a-zA-Z0-9_-]/g, '');
+    if (!photoId) return jsonOut({ ok: false, error: '缺少相片編號' });
+    var folder = getOrCreatePhotoFolder_();
+    var files = folder.getFiles();
+    while (files.hasNext()) {
+      var f = files.next();
+      if ((f.getDescription() || '').indexOf('photoId:' + photoId) !== -1 || (f.getName() || '').indexOf(photoId) !== -1) {
+        return jsonOut({
+          ok: true,
+          photoId: photoId,
+          fileId: f.getId(),
+          dataUrl: 'data:' + (f.getMimeType() || 'image/jpeg') + ';base64,' + Utilities.base64Encode(f.getBlob().getBytes())
+        });
+      }
+    }
+    return jsonOut({ ok: false, error: '搵唔到該張相片' });
+  } catch (err) {
+    return jsonOut({ ok: false, error: '讀取相片失敗：' + String(err && err.message ? err.message : err) });
+  }
 }

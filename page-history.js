@@ -180,6 +180,18 @@
       const actions = document.createElement('div');
       actions.className = 'record-actions';
 
+      if (rec.photoId && typeof ctx.openPhotoViewer === 'function') {
+        const btnPhoto = document.createElement('button');
+        btnPhoto.type = 'button';
+        btnPhoto.className = 'btn-row-action btn-row-photo';
+        btnPhoto.textContent = '📷';
+        btnPhoto.setAttribute('aria-label', '查看 ' + Core.formatTimeHM(rec.timestamp) + ' 換片相片');
+        btnPhoto.addEventListener('click', function () {
+          ctx.openPhotoViewer(rec);
+        });
+        actions.appendChild(btnPhoto);
+      }
+
       const btnEdit = document.createElement('button');
       btnEdit.type = 'button';
       btnEdit.className = 'btn-row-action';

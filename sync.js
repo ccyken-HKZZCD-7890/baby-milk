@@ -9,6 +9,7 @@
     const Core = deps.Core;
     const storage = deps.storage;
     const getState = deps.getState;
+    const photoEngine = deps.photoEngine || null;
     const onMerged = deps.onMerged;
     const onStatusChange = deps.onStatusChange;
 
@@ -86,6 +87,32 @@
       refreshBadge();
 
       try {
+        if (photoEngine && typeof photoEngine.getPendingUploads === 'function') {
+          const pendingPhotos = await photoEngine.getPendingUploads();
+          for (let p = 0; p < pendingPhotos.length; p += 1) {
+            const ph = pendingPhotos[p];
+            if (!ph || !ph.dataUrl) continue;
+            const b64 = ph.dataUrl.indexOf(',') > -1 ? ph.dataUrl.split(',')[1] : '';
+            if (!b64) continue;
+            const upRes = await fetch(cfg.url, {
+              method: 'POST',
+              headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+              body: JSON.stringify({
+                secret: cfg.secret,
+                action: 'uploadPhoto',
+                photoId: ph.photoId,
+                fileName: ph.fileName || (ph.photoId + '.jpg'),
+                mimeType: 'image/jpeg',
+                base64: b64
+              }),
+              redirect: 'follow'
+            });
+            if (upRes.ok) {
+              const upJson = await upRes.json();
+              if (upJson && upJson.ok) await photoEngine.markUploaded(ph.photoId, upJson.fileId || '');
+            }
+          }
+        }
         const snapshot = getState();
         const payload = {
           secret: cfg.secret,

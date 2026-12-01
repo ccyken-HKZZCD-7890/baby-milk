@@ -9,6 +9,9 @@
 
     const Core = window.BabyCore;
     const storage = Core.createSafeStorage();
+    const photoEngine = window.BabyPhoto && typeof window.BabyPhoto.createPhotoEngine === 'function'
+      ? window.BabyPhoto.createPhotoEngine()
+      : null;
 
     // Shared reactive app state
     let records = [];
@@ -229,6 +232,7 @@
     const syncEngine = window.BabySync.createSyncEngine({
       Core: Core,
       storage: storage,
+      photoEngine: photoEngine,
       getState: function () {
         return { records: records, timers: timers, customTypes: customTypes };
       },
@@ -309,8 +313,74 @@
 
     /* --- Shared Context Passed to All 4 Isolated Pages --- */
     let pages = {};
+    const photoDom = {
+      modal: document.getElementById('modal-photo'),
+      btnClose: document.getElementById('btn-close-photo'),
+      btnDone: document.getElementById('btn-photo-done'),
+      meta: document.getElementById('photo-viewer-meta'),
+      loading: document.getElementById('photo-viewer-loading'),
+      img: document.getElementById('photo-viewer-img'),
+      error: document.getElementById('photo-viewer-error')
+    };
+
+    async function openPhotoViewer(rec) {
+      if (!rec || !rec.photoId || !photoDom.modal) return;
+      photoDom.meta.textContent = Core.toLocalDateKey(rec.timestamp) + ' ' + Core.formatTimeHM(rec.timestamp) + ' · ' + Core.formatRecordShortSummary(rec);
+      photoDom.loading.hidden = false;
+      photoDom.img.hidden = true;
+      photoDom.img.removeAttribute('src');
+      photoDom.error.hidden = true;
+      photoDom.error.textContent = '';
+      openModal(photoDom.modal, photoDom.btnDone);
+
+      try {
+        if (photoEngine) {
+          const cached = await photoEngine.getEntry(rec.photoId);
+          if (cached && cached.dataUrl) {
+            photoDom.img.src = cached.dataUrl;
+            photoDom.img.hidden = false;
+            photoDom.loading.hidden = true;
+            return;
+          }
+        }
+
+        const cfg = syncEngine.getConfig();
+        if (!syncEngine.isConfigured(cfg)) {
+          photoDom.loading.hidden = true;
+          photoDom.error.textContent = '此相片未快取於本機，且尚未連線 Google Sheets 同步。';
+          photoDom.error.hidden = false;
+          return;
+        }
+
+        const resp = await fetch(cfg.url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ secret: cfg.secret, action: 'getPhoto', photoId: rec.photoId }),
+          redirect: 'follow'
+        });
+        const json = await resp.json();
+        if (!json || !json.ok || !json.dataUrl) {
+          throw new Error((json && json.error) || '無法從 Google Drive 載入相片');
+        }
+
+        if (photoEngine) await photoEngine.cacheRemoteImage(rec.photoId, json.dataUrl, json.fileId || '');
+        photoDom.img.src = json.dataUrl;
+        photoDom.img.hidden = false;
+        photoDom.loading.hidden = true;
+      } catch (err) {
+        photoDom.loading.hidden = true;
+        photoDom.error.textContent = err && err.message ? err.message : '載入相片失敗';
+        photoDom.error.hidden = false;
+      }
+    }
+
+    if (photoDom.btnClose) photoDom.btnClose.addEventListener('click', function () { closeModal(photoDom.modal); });
+    if (photoDom.btnDone) photoDom.btnDone.addEventListener('click', function () { closeModal(photoDom.modal); });
+
     const ctx = {
       Core: Core,
+      photoEngine: photoEngine,
+      openPhotoViewer: openPhotoViewer,
       getRecords: function () { return records; },
       getTimers: function () { return timers; },
       getCustomTypes: function () { return customTypes.filter(function (c) { return !c.deletedAt; }); },

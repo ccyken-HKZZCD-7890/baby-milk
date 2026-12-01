@@ -304,6 +304,33 @@
     assertEqual(Core.STORAGE_KEY, 'baby-tracker.records.v2', 'STORAGE_KEY must stay backward-compatible');
   });
 
+
+  /* 16. v0.6 breast feeding side, urine/poop colors & alerts, and 500-char notes */
+  test('16. v0.6 breast feed side, urine color alerts, abnormal poop alert, and 500-char note entry', function () {
+    const bf = Core.normalizeRecord({
+      id: 'bf-1', category: 'feed', feedMode: 'breast', breastSide: 'right', timestamp: 1764560000000
+    });
+    assertEqual(bf.feedMode, 'breast');
+    assertEqual(bf.breastSide, 'right');
+    assertEqual(bf.amountMl, 0);
+    assert(Core.formatRecordShortSummary(bf).indexOf('右邊') !== -1);
+
+    const dp = Core.normalizeRecord({
+      id: 'dp-1', category: 'diaper', diaperType: 'both', urineColor: 'dark_yellow', poopColor: 'abnormal', photoId: 'ph_test1', timestamp: 1764560100000
+    });
+    assertEqual(dp.urineColor, 'dark_yellow');
+    assertEqual(dp.poopColor, 'abnormal');
+    assertEqual(dp.photoId, 'ph_test1');
+    assert(Core.formatRecordShortSummary(dp).indexOf('深黃 🚨') !== -1);
+    assert(Core.formatRecordShortSummary(dp).indexOf('淺白/紅 🚨') !== -1);
+
+    const longNote = '字'.repeat(450);
+    const nt = Core.normalizeRecord({
+      id: 'nt-1', category: 'more', subType: 'note_entry', note: longNote, timestamp: 1764560200000
+    });
+    assertEqual(nt.note.length, 450, 'Note entry preserves up to 500 chars');
+  });
+
   function runAll() {
     let passed = 0, failed = 0;
     const results = [];
