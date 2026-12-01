@@ -1,14 +1,32 @@
 /* ==========================================================================
    BB成長記錄表 — page-history.js（分頁三：過往清單・每日最早到最晚・補錄編輯）
+   v0.7 升級：
+   - 編輯／補錄「換片」與主頁即時記錄 100% 睇齊：大掣尿片狀況、小便顏色＋深黃 🚨 警報、
+     大便顏色＋異常 🚨 警報，以及相片保留／檢視預覽／新增／更換／移除並自動存 Google Drive。
+   - 編輯／補錄「食奶」支援親餵左／右／兩邊保留與切換。
+   - 編輯／補錄「瞓覺」附設溢奶／哭鬧快捷標籤；「更多 → 筆記」保留 500 字上限。
    ========================================================================== */
 (function (global) {
   'use strict';
 
   function createHistoryPage(ctx) {
     const Core = ctx.Core;
+    const submitGuard = Core.createSubmitGuard(Core.SUBMIT_LOCK_MS);
 
     let selectedCategory = 'all';
     let selectedRange = 'today';
+
+    // Ephemeral modal state for diaper & feed edit/backfill
+    let editDiaperState = {
+      diaperType: 'wet',
+      urineColor: 'pale_yellow',
+      poopColor: 'yellow',
+      photoMode: 'none', // 'none' | 'existing' | 'new' | 'removed'
+      existingPhotoId: null,
+      pendingPhoto: null // { photoId, dataUrl, mimeType }
+    };
+    let editFeedSide = 'left';
+    let photoLoadToken = 0;
 
     const dom = {
       catPills: Array.from(document.querySelectorAll('.hist-cat-pill')),
@@ -47,6 +65,16 @@
       } else {
         dom.editError.textContent = '';
         dom.editError.hidden = true;
+      }
+    }
+
+    function syncEditNoteLimit(category, subType) {
+      const isLongNote = category === 'more' && subType === 'note_entry';
+      dom.editNote.maxLength = isLongNote ? 500 : Core.MAX_NOTE_LEN;
+      dom.editNote.placeholder = isLongNote ? '寫低筆記（最多 500 字）' : '選填';
+      const lbl = dom.editForm.querySelector('label[for="edit-note"]');
+      if (lbl) {
+        lbl.textContent = isLongNote ? '筆記內容（最多 500 字）' : '備註（最多 120 字）';
       }
     }
 
@@ -258,7 +286,6 @@
         return;
       }
 
-      // Grouped newest date first, AND earliest (00:00) -> latest (23:59) within each day
       const groups = Core.groupHistoryByDay(filtered);
       groups.forEach(function (grp) {
         const sec = document.createElement('div');
@@ -320,22 +347,366 @@
       return wrap;
     }
 
+    /* --- Diaper Edit/Backfill Section (Identical UX & Photo Handling as Immediate Diaper Logging) --- */
+    function renderEditDiaperFields(r) {
+      photoLoadToken += 1;
+      const myToken = photoLoadToken;
+
+      editDiaperState = {
+        diaperType: r.diaperType || 'wet',
+        urineColor: r.urineColor || 'pale_yellow',
+        poopColor: r.poopColor || 'yellow',
+        photoMode: r.photoId ? 'existing' : 'none',
+        existingPhotoId: r.photoId || null,
+        pendingPhoto: null
+      };
+
+      // 1. Diaper Type Buttons
+      const typeWrap = document.createElement('div');
+      typeWrap.className = 'sub-block-stack';
+      const typeLbl = document.createElement('span');
+      typeLbl.className = 'field-label';
+      typeLbl.textContent = '尿片狀況';
+      typeWrap.appendChild(typeLbl);
+
+      const typeGrid = document.createElement('div');
+      typeGrid.className = 'diaper-type-grid';
+      typeGrid.setAttribute('role', 'group');
+      typeGrid.setAttribute('aria-label', '尿片類型');
+
+      const typeOpts = [
+        { val: 'wet', label: '💧 尿 (濕片)' },
+        { val: 'dirty', label: '💩 大便' },
+        { val: 'both', label: '💧💩 尿＋大便' }
+      ];
+      const typeBtns = typeOpts.map(function (opt) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'diaper-type-btn';
+        b.dataset.diaper = opt.val;
+        b.textContent = opt.label;
+        typeGrid.appendChild(b);
+        return b;
+      });
+      typeWrap.appendChild(typeGrid);
+      dom.editDynamic.appendChild(typeWrap);
+
+      // 2. Urine Color Buttons + Dark Yellow 🚨 Alert
+      const urineSec = document.createElement('div');
+      urineSec.className = 'poop-section';
+      const urineLbl = document.createElement('span');
+      urineLbl.className = 'field-label';
+      urineLbl.textContent = '小便顏色';
+      urineSec.appendChild(urineLbl);
+
+      const urineGrid = document.createElement('div');
+      urineGrid.className = 'urine-color-grid';
+      urineGrid.setAttribute('role', 'group');
+      urineGrid.setAttribute('aria-label', '小便顏色');
+
+      const urineOpts = [
+        { val: 'clear', label: '透明', swatch: 'swatch-clear' },
+        { val: 'pale_yellow', label: '淡黃', swatch: 'swatch-pale-yellow' },
+        { val: 'dark_yellow', label: '深黃 🚨', swatch: 'swatch-dark-yellow' }
+      ];
+      const urineBtns = urineOpts.map(function (opt) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'urine-color-btn';
+        b.dataset.urine = opt.val;
+        const sw = document.createElement('span');
+        sw.className = 'swatch ' + opt.swatch;
+        sw.setAttribute('aria-hidden', 'true');
+        const tx = document.createElement('span');
+        tx.textContent = opt.label;
+        b.appendChild(sw);
+        b.appendChild(tx);
+        urineGrid.appendChild(b);
+        return b;
+      });
+      urineSec.appendChild(urineGrid);
+
+      const urineAlert = document.createElement('div');
+      urineAlert.className = 'alert-banner';
+      urineAlert.setAttribute('role', 'alert');
+      urineAlert.textContent = '🚨 小便深黃：可能水份或奶量不足，請留意全日濕片有冇達標（參考每日 ≥6 片）及 BB 精神。';
+      urineSec.appendChild(urineAlert);
+      dom.editDynamic.appendChild(urineSec);
+
+      // 3. Poop Color Buttons + Abnormal 🚨 Alert
+      const poopSec = document.createElement('div');
+      poopSec.className = 'poop-section';
+      const poopLbl = document.createElement('span');
+      poopLbl.className = 'field-label';
+      poopLbl.textContent = '大便顏色（參考母嬰健康院便便卡）';
+      poopSec.appendChild(poopLbl);
+
+      const poopGrid = document.createElement('div');
+      poopGrid.className = 'poop-color-grid';
+      poopGrid.setAttribute('role', 'group');
+      poopGrid.setAttribute('aria-label', '大便顏色');
+
+      const poopOpts = [
+        { val: 'yellow', label: '黃色 (正常)', swatch: 'swatch-yellow' },
+        { val: 'green', label: '綠色 (正常)', swatch: 'swatch-green' },
+        { val: 'brown', label: '啡色 (正常)', swatch: 'swatch-brown' },
+        { val: 'abnormal', label: '淺白/紅 🚨', swatch: 'swatch-pale' }
+      ];
+      const poopBtns = poopOpts.map(function (opt) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'poop-color-btn';
+        b.dataset.color = opt.val;
+        const sw = document.createElement('span');
+        sw.className = 'swatch ' + opt.swatch;
+        sw.setAttribute('aria-hidden', 'true');
+        const tx = document.createElement('span');
+        tx.textContent = opt.label;
+        b.appendChild(sw);
+        b.appendChild(tx);
+        poopGrid.appendChild(b);
+        return b;
+      });
+      poopSec.appendChild(poopGrid);
+
+      const poopAlert = document.createElement('div');
+      poopAlert.className = 'alert-banner';
+      poopAlert.setAttribute('role', 'alert');
+      poopAlert.textContent = '🚨 便便顏色異常（淺白／灰白／帶紅）：請對照衞生署嬰兒大便顏色卡，及早向母嬰健康院或醫生查詢。';
+      poopSec.appendChild(poopAlert);
+      dom.editDynamic.appendChild(poopSec);
+
+      // 4. Photo Attachment / Preservation / Replacement Box
+      const photoBox = document.createElement('div');
+      photoBox.className = 'photo-attach-box';
+
+      const photoLbl = document.createElement('label');
+      photoLbl.setAttribute('for', 'ed-photo-input');
+      photoLbl.className = 'btn-secondary photo-pick-label';
+      photoLbl.textContent = editDiaperState.photoMode === 'existing'
+        ? '📷 更換相片'
+        : '📷 影相／揀相存入 Google Drive';
+
+      const photoInp = document.createElement('input');
+      photoInp.id = 'ed-photo-input';
+      photoInp.type = 'file';
+      photoInp.accept = 'image/*';
+      photoInp.className = 'sr-only';
+
+      const photoStatus = document.createElement('span');
+      photoStatus.className = 'helper-text';
+
+      const btnClearPhoto = document.createElement('button');
+      btnClearPhoto.type = 'button';
+      btnClearPhoto.className = 'btn-mini';
+      btnClearPhoto.textContent = '移除相片';
+
+      photoBox.appendChild(photoLbl);
+      photoBox.appendChild(photoInp);
+      photoBox.appendChild(photoStatus);
+      photoBox.appendChild(btnClearPhoto);
+      dom.editDynamic.appendChild(photoBox);
+
+      const thumbWrap = document.createElement('div');
+      thumbWrap.className = 'photo-thumb-wrap';
+      thumbWrap.hidden = true;
+      const thumbImg = document.createElement('img');
+      thumbImg.alt = '換片相片預覽';
+      thumbWrap.appendChild(thumbImg);
+      dom.editDynamic.appendChild(thumbWrap);
+
+      function syncPhotoUi() {
+        if (editDiaperState.photoMode === 'new' && editDiaperState.pendingPhoto) {
+          photoLbl.textContent = '📷 更換相片';
+          photoStatus.textContent = '已選新相片（已壓縮，連網自動存 Drive）';
+          btnClearPhoto.hidden = false;
+          thumbImg.src = editDiaperState.pendingPhoto.dataUrl;
+          thumbWrap.hidden = false;
+        } else if (editDiaperState.photoMode === 'existing' && editDiaperState.existingPhotoId) {
+          photoLbl.textContent = '📷 更換相片';
+          btnClearPhoto.hidden = false;
+        } else if (editDiaperState.photoMode === 'removed') {
+          photoLbl.textContent = '📷 影相／揀相存入 Google Drive';
+          photoStatus.textContent = '已移除相片連結（儲存後生效，Drive 原圖仍保留）';
+          btnClearPhoto.hidden = true;
+          thumbImg.removeAttribute('src');
+          thumbWrap.hidden = true;
+        } else {
+          photoLbl.textContent = '📷 影相／揀相存入 Google Drive';
+          photoStatus.textContent = '未附相片（可選）';
+          btnClearPhoto.hidden = true;
+          thumbImg.removeAttribute('src');
+          thumbWrap.hidden = true;
+        }
+      }
+
+      function syncDiaperEditUi() {
+        const dt = editDiaperState.diaperType;
+        typeBtns.forEach(function (b) {
+          b.setAttribute('aria-pressed', String(b.dataset.diaper === dt));
+        });
+        const hasUrine = dt === 'wet' || dt === 'both';
+        const hasPoop = dt === 'dirty' || dt === 'both';
+
+        urineSec.hidden = !hasUrine;
+        urineBtns.forEach(function (b) {
+          b.setAttribute('aria-pressed', String(b.dataset.urine === editDiaperState.urineColor));
+        });
+        urineAlert.hidden = !(hasUrine && editDiaperState.urineColor === 'dark_yellow');
+
+        poopSec.hidden = !hasPoop;
+        poopBtns.forEach(function (b) {
+          b.setAttribute('aria-pressed', String(b.dataset.color === editDiaperState.poopColor));
+        });
+        poopAlert.hidden = !(hasPoop && editDiaperState.poopColor === 'abnormal');
+      }
+
+      typeBtns.forEach(function (b) {
+        b.addEventListener('click', function () {
+          editDiaperState.diaperType = b.dataset.diaper || 'wet';
+          syncDiaperEditUi();
+        });
+      });
+
+      urineBtns.forEach(function (b) {
+        b.addEventListener('click', function () {
+          editDiaperState.urineColor = b.dataset.urine || 'pale_yellow';
+          syncDiaperEditUi();
+        });
+      });
+
+      poopBtns.forEach(function (b) {
+        b.addEventListener('click', function () {
+          editDiaperState.poopColor = b.dataset.color || 'yellow';
+          syncDiaperEditUi();
+        });
+      });
+
+      photoInp.addEventListener('change', async function () {
+        const file = photoInp.files && photoInp.files[0];
+        if (!file) return;
+        if (!ctx.photoEngine) {
+          setEditError('相片模組尚未就緒');
+          return;
+        }
+        photoStatus.textContent = '正在壓縮相片…';
+        try {
+          const compressed = await ctx.photoEngine.compressImageFile(file, 1200);
+          const photoId = 'ph_' + Core.generateId().replace(/[^a-zA-Z0-9]/g, '').slice(0, 16);
+          editDiaperState.photoMode = 'new';
+          editDiaperState.pendingPhoto = {
+            photoId: photoId,
+            dataUrl: compressed.dataUrl,
+            mimeType: compressed.mimeType
+          };
+          setEditError('');
+          syncPhotoUi();
+        } catch (err) {
+          photoInp.value = '';
+          setEditError(err && err.message ? err.message : '處理相片失敗');
+          syncPhotoUi();
+        }
+      });
+
+      btnClearPhoto.addEventListener('click', function () {
+        photoInp.value = '';
+        editDiaperState.pendingPhoto = null;
+        editDiaperState.photoMode = editDiaperState.existingPhotoId ? 'removed' : 'none';
+        syncPhotoUi();
+      });
+
+      syncDiaperEditUi();
+      syncPhotoUi();
+
+      // Load existing photo thumbnail preview (local IndexedDB first, else Google Drive via Apps Script)
+      if (editDiaperState.photoMode === 'existing' && editDiaperState.existingPhotoId) {
+        photoStatus.textContent = '已保留原有相片（正在載入預覽…）';
+        if (typeof ctx.loadPhotoDataUrl === 'function') {
+          ctx.loadPhotoDataUrl(editDiaperState.existingPhotoId).then(function (res) {
+            if (myToken !== photoLoadToken || editDiaperState.photoMode !== 'existing') return;
+            if (res && res.ok && res.dataUrl) {
+              thumbImg.src = res.dataUrl;
+              thumbWrap.hidden = false;
+              photoStatus.textContent = '已保留原有相片（可更換或移除）';
+            } else {
+              photoStatus.textContent = '已保留原有相片（暫未能預覽，儲存唔會遺失）';
+            }
+          }).catch(function () {
+            if (myToken !== photoLoadToken || editDiaperState.photoMode !== 'existing') return;
+            photoStatus.textContent = '已保留原有相片（暫未能預覽，儲存唔會遺失）';
+          });
+        } else {
+          photoStatus.textContent = '已保留原有相片';
+        }
+      }
+    }
+
     function renderEditDynamicFields(category, rec) {
       clearEl(dom.editDynamic);
       const r = rec || {};
+      syncEditNoteLimit(category, r.subType || '');
 
       if (category === 'feed') {
-        const g = document.createElement('div');
-        g.className = 'modal-grid-2';
-        g.appendChild(makeInputField('ef-ml', '奶量 (ml)', 'text', r.amountMl > 0 ? r.amountMl : '', '例：120', 'numeric'));
-        g.appendChild(makeInputField('ef-dur', '食奶時長 (分鐘，可留空)', 'text', r.durationSec ? Math.max(1, Math.round(r.durationSec / 60)) : '', '例：15', 'numeric'));
-        dom.editDynamic.appendChild(g);
-        dom.editDynamic.appendChild(makeSelectField('ef-milk', '奶類', [
+        const isBreastInit = r.feedMode === 'breast' || r.milkType === 'direct';
+        editFeedSide = r.breastSide || 'left';
+
+        const milkField = makeSelectField('ef-milk', '奶類／餵奶方式', [
           { value: 'formula', label: '配方奶' },
           { value: 'breast_bottle', label: '母乳瓶餵' },
           { value: 'mixed', label: '混合' },
-          { value: 'direct', label: '親餵' }
-        ], r.milkType || 'formula'));
+          { value: 'direct', label: '親餵（母乳）' }
+        ], isBreastInit ? 'direct' : (r.milkType || 'formula'));
+        dom.editDynamic.appendChild(milkField);
+
+        const g = document.createElement('div');
+        g.className = 'modal-grid-2';
+        const mlField = makeInputField('ef-ml', '奶量 (ml)', 'text', r.amountMl > 0 ? r.amountMl : '', '例：120', 'numeric');
+        const durField = makeInputField('ef-dur', '食奶時長 (分鐘，可留空)', 'text', r.durationSec ? Math.max(1, Math.round(r.durationSec / 60)) : '', '例：15', 'numeric');
+        g.appendChild(mlField);
+        g.appendChild(durField);
+        dom.editDynamic.appendChild(g);
+
+        const sideWrap = document.createElement('div');
+        sideWrap.className = 'sub-block-stack';
+        const sideLbl = document.createElement('span');
+        sideLbl.className = 'field-label';
+        sideLbl.textContent = '親餵邊一邊';
+        sideWrap.appendChild(sideLbl);
+        const sideGrid = document.createElement('div');
+        sideGrid.className = 'breast-side-grid';
+        sideGrid.setAttribute('role', 'group');
+        sideGrid.setAttribute('aria-label', '親餵邊一邊');
+        const sideBtns = [
+          { val: 'left', label: '左邊' },
+          { val: 'right', label: '右邊' },
+          { val: 'both', label: '兩邊' }
+        ].map(function (opt) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'breast-side-btn';
+          b.dataset.side = opt.val;
+          b.textContent = opt.label;
+          b.addEventListener('click', function () {
+            editFeedSide = opt.val;
+            syncFeedEditUi();
+          });
+          sideGrid.appendChild(b);
+          return b;
+        });
+        sideWrap.appendChild(sideGrid);
+        dom.editDynamic.appendChild(sideWrap);
+
+        const milkSel = milkField.querySelector('select');
+        function syncFeedEditUi() {
+          const isBreast = milkSel.value === 'direct';
+          mlField.hidden = isBreast;
+          sideWrap.hidden = !isBreast;
+          sideBtns.forEach(function (b) {
+            b.setAttribute('aria-pressed', String(b.dataset.side === editFeedSide));
+          });
+        }
+        milkSel.addEventListener('change', syncFeedEditUi);
+        syncFeedEditUi();
       } else if (category === 'sleep') {
         const g = document.createElement('div');
         g.className = 'modal-grid-2';
@@ -347,25 +718,38 @@
           { value: 'nap', label: '日頭小睡' }
         ], r.sleepKind || 'auto'));
         dom.editDynamic.appendChild(g);
+
+        const tagRow = document.createElement('div');
+        tagRow.className = 'quick-tag-row';
+        (Core.SLEEP_TAGS || ['溢奶', '哭鬧']).forEach(function (tag) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'quick-tag-btn';
+          b.textContent = tag;
+          b.setAttribute('aria-pressed', String((dom.editNote.value || '').indexOf(tag) !== -1));
+          b.addEventListener('click', function () {
+            const cur = dom.editNote.value.trim();
+            const parts = cur ? cur.split(/[、,，\s]+/).filter(Boolean) : [];
+            const idx = parts.indexOf(tag);
+            if (idx === -1) {
+              parts.push(tag);
+              b.setAttribute('aria-pressed', 'true');
+            } else {
+              parts.splice(idx, 1);
+              b.setAttribute('aria-pressed', 'false');
+            }
+            dom.editNote.value = parts.join('、').slice(0, Core.MAX_NOTE_LEN);
+          });
+          tagRow.appendChild(b);
+        });
+        dom.editDynamic.appendChild(tagRow);
+
         const hint = document.createElement('p');
         hint.className = 'helper-text';
         hint.textContent = '上方日期時間代表「瞓醒結束時間」，系統會自動按瞓覺分鐘數推算開始時間（支援跨午夜）。';
         dom.editDynamic.appendChild(hint);
       } else if (category === 'diaper') {
-        const g = document.createElement('div');
-        g.className = 'modal-grid-2';
-        g.appendChild(makeSelectField('ed-type', '尿片狀況', [
-          { value: 'wet', label: '尿 (濕片)' },
-          { value: 'dirty', label: '大便' },
-          { value: 'both', label: '尿＋大便' }
-        ], r.diaperType || 'wet'));
-        g.appendChild(makeSelectField('ed-color', '大便顏色（有大便時適用）', [
-          { value: 'yellow', label: '黃色(正常)' },
-          { value: 'green', label: '綠色(正常)' },
-          { value: 'brown', label: '啡色(正常)' },
-          { value: 'abnormal', label: '淺白/紅(留意)' }
-        ], r.poopColor || 'yellow'));
-        dom.editDynamic.appendChild(g);
+        renderEditDiaperFields(r);
       } else if (category === 'health') {
         const g1 = document.createElement('div');
         g1.className = 'modal-grid-2';
@@ -383,8 +767,14 @@
         }).concat(ctx.getCustomTypes().map(function (c) {
           return { value: c.id, label: c.emoji + ' ' + c.label };
         }));
-        dom.editDynamic.appendChild(makeSelectField('em-sub', '更多子項目', opts, r.subType || 'bath'));
-        dom.editDynamic.appendChild(makeInputField('em-detail', '內容摘要', 'text', r.detailText || '', '例：120 ml / 維他命 D / 米糊'));
+        const subField = makeSelectField('em-sub', '更多子項目', opts, r.subType || 'care');
+        const subSel = subField.querySelector('select');
+        subSel.addEventListener('change', function () {
+          syncEditNoteLimit('more', subSel.value);
+        });
+        dom.editDynamic.appendChild(subField);
+        dom.editDynamic.appendChild(makeInputField('em-detail', '內容摘要', 'text', r.detailText || '', '例：臍帶乾爽 / 120 ml / 維他命 D'));
+        syncEditNoteLimit('more', subSel.value);
       }
     }
 
@@ -423,98 +813,140 @@
     dom.btnCloseEdit.addEventListener('click', function () { ctx.closeModal(dom.modalEdit); });
     dom.btnCancelEdit.addEventListener('click', function () { ctx.closeModal(dom.modalEdit); });
 
-    dom.editForm.addEventListener('submit', function (e) {
+    dom.editForm.addEventListener('submit', async function (e) {
       e.preventDefault();
-      setEditError('');
+      if (!submitGuard.tryAcquire(Date.now())) return;
 
-      const dateVal = dom.editDate.value;
-      const timeVal = dom.editTime.value;
-      if (!Core.parseLocalDateKey(dateVal) || !/^\d{2}:\d{2}$/.test(timeVal)) {
-        setEditError('請輸入有效日期及時間');
-        return;
-      }
+      try {
+        setEditError('');
 
-      const dP = dateVal.split('-').map(Number);
-      const tP = timeVal.split(':').map(Number);
-      const ts = new Date(dP[0], dP[1] - 1, dP[2], tP[0], tP[1], 0, 0).getTime();
-      const cat = dom.editCategory.value;
-      const now = Date.now();
-      const editingId = dom.editId.value.trim();
-      const existing = editingId ? ctx.getRecords().find(function (r) { return r.id === editingId; }) : null;
-
-      const draft = {
-        id: existing ? existing.id : Core.generateId(),
-        category: cat,
-        timestamp: ts,
-        note: Core.sanitizeNote(dom.editNote.value),
-        createdAt: existing ? existing.createdAt : now,
-        updatedAt: now,
-        deletedAt: null
-      };
-
-      if (cat === 'feed') {
-        const milkType = (document.getElementById('ef-milk') || {}).value || 'formula';
-        const mlChk = Core.validateAmount((document.getElementById('ef-ml') || {}).value, milkType);
-        if (!mlChk.valid) { setEditError(mlChk.error); return; }
-        const durChk = Core.validateDurationMinutes((document.getElementById('ef-dur') || {}).value, 240);
-        if (!durChk.valid) { setEditError(durChk.error); return; }
-        draft.amountMl = mlChk.amountMl;
-        draft.milkType = milkType;
-        draft.durationSec = durChk.durationSec;
-        draft.endTime = durChk.durationSec ? ts : null;
-        draft.startTime = durChk.durationSec ? ts - durChk.durationSec * 1000 : null;
-      } else if (cat === 'sleep') {
-        const durChk = Core.validateDurationMinutes((document.getElementById('es-dur') || {}).value, 1440);
-        if (!durChk.valid || !durChk.durationSec) { setEditError('請輸入有效瞓覺分鐘數（1–1440 分鐘）'); return; }
-        draft.endTime = ts;
-        draft.startTime = ts - durChk.durationSec * 1000;
-        draft.durationSec = durChk.durationSec;
-        const kindVal = (document.getElementById('es-kind') || {}).value || 'auto';
-        draft.sleepKind = kindVal === 'auto' ? Core.classifySleepKind(draft.startTime) : kindVal;
-      } else if (cat === 'diaper') {
-        const dt = (document.getElementById('ed-type') || {}).value || 'wet';
-        const dc = (document.getElementById('ed-color') || {}).value || 'yellow';
-        draft.diaperType = dt;
-        draft.poopColor = (dt === 'dirty' || dt === 'both') ? dc : null;
-      } else if (cat === 'health') {
-        const cT = Core.validateDecimalRange((document.getElementById('eh-temp') || {}).value, 34, 42.5, '體溫');
-        const cW = Core.validateDecimalRange((document.getElementById('eh-weight') || {}).value, 0.5, 30, '體重');
-        const cH = Core.validateDecimalRange((document.getElementById('eh-height') || {}).value, 25, 130, '身高');
-        const cHd = Core.validateDecimalRange((document.getElementById('eh-head') || {}).value, 20, 65, '頭圍');
-        const err = !cT.valid ? cT.error : !cW.valid ? cW.error : !cH.valid ? cH.error : !cHd.valid ? cHd.error : '';
-        if (err) { setEditError(err); return; }
-        if (cT.value === null && cW.value === null && cH.value === null && cHd.value === null) {
-          setEditError('請至少填寫體溫、體重、身高或頭圍其中一項');
+        const dateVal = dom.editDate.value;
+        const timeVal = dom.editTime.value;
+        if (!Core.parseLocalDateKey(dateVal) || !/^\d{2}:\d{2}$/.test(timeVal)) {
+          setEditError('請輸入有效日期及時間');
           return;
         }
-        draft.tempC = cT.value;
-        draft.weightKg = cW.value;
-        draft.heightCm = cH.value;
-        draft.headCm = cHd.value;
-      } else {
-        const subId = (document.getElementById('em-sub') || {}).value || 'bath';
-        const allItems = Core.BUILTIN_MORE_TYPES.concat(ctx.getCustomTypes());
-        const matched = allItems.find(function (x) { return x.id === subId; });
-        draft.subType = subId;
-        draft.subLabel = matched ? matched.label : '更多';
-        draft.subEmoji = matched ? matched.emoji : '⭐';
-        draft.detailText = Core.sanitizeText((document.getElementById('em-detail') || {}).value || '', 80);
-      }
 
-      const normalized = Core.normalizeRecord(draft);
-      if (!normalized) {
-        setEditError('資料格式無效，請檢查後再試');
-        return;
-      }
+        const dP = dateVal.split('-').map(Number);
+        const tP = timeVal.split(':').map(Number);
+        const ts = new Date(dP[0], dP[1] - 1, dP[2], tP[0], tP[1], 0, 0).getTime();
+        const cat = dom.editCategory.value;
+        const now = Date.now();
+        const editingId = dom.editId.value.trim();
+        const existing = editingId ? ctx.getRecords().find(function (r) { return r.id === editingId; }) : null;
 
-      if (existing) {
-        ctx.updateRecord(normalized);
-        ctx.showToast('已更新記錄');
-      } else {
-        ctx.addRecord(normalized);
-        ctx.showToast('已補錄記錄');
+        const draft = {
+          id: existing ? existing.id : Core.generateId(),
+          category: cat,
+          timestamp: ts,
+          note: Core.sanitizeNote(dom.editNote.value),
+          createdAt: existing ? existing.createdAt : now,
+          updatedAt: now,
+          deletedAt: null
+        };
+
+        if (cat === 'feed') {
+          const milkType = (document.getElementById('ef-milk') || {}).value || 'formula';
+          const isBreast = milkType === 'direct';
+          const durChk = Core.validateDurationMinutes((document.getElementById('ef-dur') || {}).value, 240);
+          if (!durChk.valid) { setEditError(durChk.error); return; }
+
+          if (isBreast) {
+            draft.feedMode = 'breast';
+            draft.breastSide = editFeedSide || 'left';
+            draft.amountMl = 0;
+            draft.milkType = 'direct';
+          } else {
+            const mlChk = Core.validateAmount((document.getElementById('ef-ml') || {}).value, milkType);
+            if (!mlChk.valid) { setEditError(mlChk.error); return; }
+            draft.feedMode = 'bottle';
+            draft.breastSide = null;
+            draft.amountMl = mlChk.amountMl;
+            draft.milkType = milkType;
+          }
+          draft.durationSec = durChk.durationSec;
+          draft.endTime = durChk.durationSec ? ts : null;
+          draft.startTime = durChk.durationSec ? ts - durChk.durationSec * 1000 : null;
+        } else if (cat === 'sleep') {
+          const durChk = Core.validateDurationMinutes((document.getElementById('es-dur') || {}).value, 1440);
+          if (!durChk.valid || !durChk.durationSec) { setEditError('請輸入有效瞓覺分鐘數（1–1440 分鐘）'); return; }
+          draft.endTime = ts;
+          draft.startTime = ts - durChk.durationSec * 1000;
+          draft.durationSec = durChk.durationSec;
+          const kindVal = (document.getElementById('es-kind') || {}).value || 'auto';
+          draft.sleepKind = kindVal === 'auto' ? Core.classifySleepKind(draft.startTime) : kindVal;
+        } else if (cat === 'diaper') {
+          const dt = editDiaperState.diaperType || 'wet';
+          const hasUrine = dt === 'wet' || dt === 'both';
+          const hasPoop = dt === 'dirty' || dt === 'both';
+          draft.diaperType = dt;
+          draft.urineColor = hasUrine ? (editDiaperState.urineColor || 'pale_yellow') : null;
+          draft.poopColor = hasPoop ? (editDiaperState.poopColor || 'yellow') : null;
+
+          if (editDiaperState.photoMode === 'new' && editDiaperState.pendingPhoto) {
+            const newPh = editDiaperState.pendingPhoto;
+            const fileName = dateVal + '_' + timeVal.replace(':', '') + '_' + dt + '.jpg';
+            if (ctx.photoEngine) {
+              await ctx.photoEngine.putEntry({
+                photoId: newPh.photoId,
+                dataUrl: newPh.dataUrl,
+                fileName: fileName,
+                pendingUpload: true,
+                createdAt: now
+              });
+            }
+            draft.photoId = newPh.photoId;
+          } else if (editDiaperState.photoMode === 'existing' && editDiaperState.existingPhotoId) {
+            draft.photoId = editDiaperState.existingPhotoId;
+          } else {
+            draft.photoId = null;
+          }
+        } else if (cat === 'health') {
+          const cT = Core.validateDecimalRange((document.getElementById('eh-temp') || {}).value, 34, 42.5, '體溫');
+          const cW = Core.validateDecimalRange((document.getElementById('eh-weight') || {}).value, 0.5, 30, '體重');
+          const cH = Core.validateDecimalRange((document.getElementById('eh-height') || {}).value, 25, 130, '身高');
+          const cHd = Core.validateDecimalRange((document.getElementById('eh-head') || {}).value, 20, 65, '頭圍');
+          const err = !cT.valid ? cT.error : !cW.valid ? cW.error : !cH.valid ? cH.error : !cHd.valid ? cHd.error : '';
+          if (err) { setEditError(err); return; }
+          if (cT.value === null && cW.value === null && cH.value === null && cHd.value === null) {
+            setEditError('請至少填寫體溫、體重、身高或頭圍其中一項');
+            return;
+          }
+          draft.tempC = cT.value;
+          draft.weightKg = cW.value;
+          draft.heightCm = cH.value;
+          draft.headCm = cHd.value;
+        } else {
+          const subId = (document.getElementById('em-sub') || {}).value || 'care';
+          const allItems = Core.BUILTIN_MORE_TYPES.concat(ctx.getCustomTypes());
+          const matched = allItems.find(function (x) { return x.id === subId; });
+          draft.subType = subId;
+          draft.subLabel = matched ? matched.label : '更多';
+          draft.subEmoji = matched ? matched.emoji : '⭐';
+          if (subId === 'note_entry') {
+            draft.note = Core.sanitizeText(dom.editNote.value, 500);
+          }
+          const rawDet = Core.sanitizeText((document.getElementById('em-detail') || {}).value || '', 80);
+          draft.detailText = rawDet || (subId === 'note_entry' && draft.note ? draft.note.slice(0, 28) + (draft.note.length > 28 ? '…' : '') : '');
+        }
+
+        const normalized = Core.normalizeRecord(draft);
+        if (!normalized) {
+          setEditError('資料格式無效，請檢查後再試');
+          return;
+        }
+
+        if (existing) {
+          ctx.updateRecord(normalized);
+          ctx.showToast('已更新記錄');
+        } else {
+          ctx.addRecord(normalized);
+          ctx.showToast('已補錄記錄');
+        }
+        ctx.closeModal(dom.modalEdit);
+      } finally {
+        submitGuard.releaseInFlight();
       }
-      ctx.closeModal(dom.modalEdit);
     });
 
     return { render: render, openEditModal: openEditModal };

@@ -298,9 +298,9 @@
   });
 
 
-  /* 15. Semantic versioning (v0.5) & storage schema key preservation */
-  test('15. App version is v0.6 while preserving storage key baby-tracker.records.v2 so existing data stays intact', function () {
-	assertEqual(Core.APP_VERSION, 'v0.6', 'APP_VERSION must be v0.6');
+  /* 15. Semantic versioning (v0.7) & storage schema key preservation */
+  test('15. App version is v0.7 while preserving storage key baby-tracker.records.v2 so existing data stays intact', function () {
+    assertEqual(Core.APP_VERSION, 'v0.7', 'APP_VERSION must be v0.7');
     assertEqual(Core.STORAGE_KEY, 'baby-tracker.records.v2', 'STORAGE_KEY must stay backward-compatible');
   });
 
@@ -329,6 +329,43 @@
       id: 'nt-1', category: 'more', subType: 'note_entry', note: longNote, timestamp: 1764560200000
     });
     assertEqual(nt.note.length, 450, 'Note entry preserves up to 500 chars');
+  });
+
+
+  /* 17. v0.7 diaper edit preserves/replaces/removes photoId & urine/poop colors; breast feed edit preserves side */
+  test('17. v0.7 diaper edit preserves photoId + urine/poop alerts, allows photo removal, and feed edit preserves breastSide', function () {
+    const original = Core.normalizeRecord({
+      id: 'dp-edit-1', category: 'diaper', diaperType: 'both',
+      urineColor: 'dark_yellow', poopColor: 'abnormal', photoId: 'ph_keep123',
+      note: '原備註', timestamp: 1764570000000
+    });
+    assertEqual(original.photoId, 'ph_keep123');
+
+    // Simulate editing note/time while preserving photoId & colors
+    const editedKeep = Core.normalizeRecord({
+      id: original.id, category: 'diaper', diaperType: 'both',
+      urineColor: 'dark_yellow', poopColor: 'abnormal', photoId: original.photoId,
+      note: '改咗備註', timestamp: 1764570600000, createdAt: original.createdAt, updatedAt: 1764570700000
+    });
+    assertEqual(editedKeep.photoId, 'ph_keep123', 'photoId must remain intact after editing');
+    assertEqual(editedKeep.urineColor, 'dark_yellow', 'urineColor must remain intact');
+
+    // Simulate explicit photo removal
+    const editedRemoved = Core.normalizeRecord({
+      id: original.id, category: 'diaper', diaperType: 'wet',
+      urineColor: 'clear', poopColor: null, photoId: null,
+      timestamp: 1764570600000, createdAt: original.createdAt, updatedAt: 1764570800000
+    });
+    assertEqual(editedRemoved.photoId, undefined, 'Explicit photo removal clears photoId');
+    assertEqual(editedRemoved.urineColor, 'clear');
+
+    // Simulate editing breast feed keeps breastSide = right
+    const editedBf = Core.normalizeRecord({
+      id: 'bf-edit-1', category: 'feed', feedMode: 'breast', milkType: 'direct',
+      breastSide: 'right', durationSec: 900, timestamp: 1764571000000
+    });
+    assertEqual(editedBf.feedMode, 'breast');
+    assertEqual(editedBf.breastSide, 'right');
   });
 
   function runAll() {

@@ -1,58 +1,41 @@
-# BB成長記錄表（v0.6）— 錯誤排查與修正紀錄
+# BB成長記錄表 — 問題排查與修復紀錄 (BUGFIX)
 
-> **檔案用途**：記錄 `v0.6` 實測階段出現過嘅錯誤、根本原因同已驗證嘅處理步驟，方便日後自己翻查或交畀 AI 理解之前踩過嘅坑，避免重複排查。本檔案只作紀錄，**不改動任何 App 程式碼，亦不升版至 `v0.7`**。
-
----
-
-## 1. 換片相片無法上載至 Google Drive／另一部手機按 `📷` 報錯
-
-### 錯誤現象
-- 喺電話 A 影完換片相後，電話 A 本機可以暫時睇到，但 Google Drive 搵唔到 `BB成長記錄_換片相片` 資料夾，相片亦未同步上雲端。
-- 喺電話 B 按 `📷` 檢視相片時，彈出紅字錯誤：
-  - 初期：`You do not have permission to call DriveApp.getFoldersByName. Required permissions: (https://www.googleapis.com/auth/drive.readonly || https://www.googleapis.com/auth/drive)`
-  - 後期：`You do not have permission to call DriveApp.createFolder. Required permissions: https://www.googleapis.com/auth/drive`
-
-### 根本原因
-1. Google Apps Script 只會為「實際有被執行到嘅服務」申請權限；早期只執行過 `doGet` 或只測過 `getFoldersByName`，未完整取得建立及管理 Google Drive 檔案／資料夾所需嘅 `https://www.googleapis.com/auth/drive` 權限。
-2. 更新 `程式碼.gs` 後，必須喺「管理部署作業」揀「新版本」並真正按「部署」令新版本生效，舊版本部署唔會自動套用最新權限同函式。
-3. 早期喺尚未完成 Drive 授權前影落嘅記錄，如未成功寫入 `photoId` 或尚未完成補傳，之後再同步時未必會自動補上舊相。
-
-### 處理與驗證步驟
-1. **觸發完整 `DriveApp` 權限（包括建立資料夾）**：
-   - 喺 Google Apps Script 編輯器加入臨時測試函式：
-     ```javascript
-     function testDrivePerm() {
-       var f = DriveApp.getFoldersByName('BB成長記錄_換片相片');
-       if (!f.hasNext()) DriveApp.createFolder('BB成長記錄_換片相片');
-     }
-     ```
-   - 儲存後揀選 `testDrivePerm` 並按「執行」，按指示完成 Google 權限審查與「允許」（存取 Google 雲端硬碟）。
-   - 確認執行記錄顯示「執行完畢」無紅字，且 Google Drive 根目錄已建立 `BB成長記錄_換片相片` 資料夾。
-2. **清理臨時測試並部署新版本**：
-   - 刪走臨時 `testDrivePerm` 函式並按儲存。
-   - 按右上角「部署」→「管理部署作業」→ 鉛筆編輯 → 「版本」揀「新版本」→ 按「部署」及「完成」，確認版本號更新並已成功更新部署作業。
-3. **跨機驗證與早期未同步舊相處理**：
-   - 喺影相嗰部手機按「多人同步」→「🔄 立即同步」，再喺另一部手機按「🔄 立即同步」並點 `📷` 確認可正常顯示相片。
-   - 若屬授權前影落而未帶 `photoId` 嘅舊記錄，可直接喺換片頁重新揀相／補錄一筆新換片記錄作驗證，確認新相順利存入 `BB成長記錄_換片相片` 資料夾。
+> **用途**：記錄專案實測期間曾經出現嘅問題、真正成因同已驗證嘅解決方案，方便日後自己同協助維護嘅 AI 快速翻查，避免重覆踩坑。
 
 ---
 
-## 2. `tests.html` 第 15 項測試顯示紅字錯誤
-
-### 錯誤現象
-- 開啟 `tests.html` 後，即使按 `Ctrl + F5` 或開無痕視窗，第 15 項測試仍然顯示紅字（例如 `Expected "v0.5", got "v0.6"` 或 `Expected "v0.5", got undefined`）。
-
-### 根本原因
-1. `core.js` 已經更新為 `v0.6`，但 `tests.js` 第 15 條測試仍然寫死檢查 `v0.5`，導致版本號斷言唔一致。
-2. 瀏覽器或 Service Worker（`sw.js`）快取未刷新，令 `core.js` 或 `tests.js` 暫時讀到舊版本。
-
-### 處理與驗證步驟
-1. 確認 GitHub 上嘅 `tests.js` 第 15 條測試已更新為檢查 `v0.6`（`assertEqual(Core.APP_VERSION, 'v0.6', ...)`），並已包含 `v0.6` 相關測試項目。
-2. 確認 GitHub「Actions」工作流程已顯示綠色剔號（部署完成）。
-3. 喺瀏覽器重新整理 `tests.html`（或開無痕視窗開啟），確認測試結果全部通過且無紅字。
+## 1. 編輯換片記錄後相片連結消失＋補錄換片未支援影相與小便顏色（v0.6 → v0.7 已修復）
+- **現象**：
+  1. 喺主頁即時記錄換片並附上相片（已成功上傳 Google Drive）後，只要去「過往清單」或「24H 時間線」按「改」修改時間或備註，儲存後筆記錄嘅 `📷` 按鈕就會消失（Drive 入面張相仲喺度，但記錄表搵唔返）。
+  2. 按「補錄換片」時介面仍係舊版下拉選單，冇小便顏色／深黃 🚨 警報，亦冇得影相／揀相。
+- **真正成因**：`v0.6` 升級時只改咗分頁一 `page-record.js`，漏咗同步升級 `page-history.js` 嘅編輯／補錄表單，導致送出 `draft` 時冇帶返 `existing.photoId` 同 `urineColor`，儲存時被 `Core.normalizeRecord()` 洗走或重置。
+- **修復方法（v0.7）**：
+  - 全面升級 `page-history.js` 換片編輯／補錄區塊，與主頁即時記錄 100% 一致（大掣尿片狀況、小便顏色＋深黃 🚨、大便顏色＋異常 🚨、相片預覽／新增／更換／移除），並預設 100% 保留原本 `photoId`。
+  - 於 `app.js` 抽出共用 `loadPhotoDataUrl(photoId)` 同時支援清單睇相與編輯視窗縮圖預覽；**無須改動 `Code.gs`**。
 
 ---
 
-## 3. 日後再遇到同類問題嘅快速排查清單
-- **改完 `Code.gs` 涉及 Drive 權限**：一定要執行過實際呼叫 `DriveApp`（含 `createFolder`）嘅函式完成授權，再去「管理部署作業」揀「新版本」並**真正按「部署」**。
-- **改完前端檔或測試檔後畫面／測試未變**：先睇 GitHub「Actions」係咪已經綠剔，再重新整理或開無痕視窗核對，並留意保留 `FAMILY_SECRET` 密碼唔好外洩。
+## 2. Google Drive 影相上傳及跨機睇相報錯：`DriveApp.getFoldersByName` / `DriveApp.createFolder` 權限不足（v0.6 實測）
+- **現象**：電話 A 影完相本機睇到（讀本機 `IndexedDB`），但 Google Drive 見唔到 `BB成長記錄_換片相片` 資料夾；電話 B 按 `📷` 彈紅字 `You do not have permission to call DriveApp.getFoldersByName` 或 `DriveApp.createFolder. Required permissions: https://www.googleapis.com/auth/drive`。
+- **真正成因**：
+  1. 早期部署 `Code.gs` 只授權過 Google 試算表權限；後來貼入新版 `Code.gs` 並只執行 `doGet` 時，因 `doGet` 冇呼叫 `DriveApp`，Google 唔會主動彈出完整 Drive 權限審查視窗。
+  2. 只執行 `DriveApp.getFoldersByName` 亦只會觸發唯讀權限，未涵蓋建立資料夾同寫入檔案嘅 `DriveApp.createFolder` 完整權限。
+  3. 喺「管理部署作業」揀完「新版本」後，必須拉落最底按藍色 **「部署」** 掣先會真正發佈生效。
+- **解決方法（已驗證成功）**：
+  1. 喺 Apps Script 臨時加入並執行一次包含 `DriveApp.createFolder('BB成長記錄_換片相片')` 嘅測試函式，完成「進階 → 前往……（不安全）→ 允許」完整 Drive 權限授權。
+  2. 刪走臨時測試函式、儲存，喺「管理部署作業」→ 編輯 → 揀「新版本」→ 按最底藍色 **「部署」** 完成發佈。
+  3. 喺電話 A 按「🔄 立即同步」補傳，再到電話 B 按「🔄 立即同步」即正常跨機睇相。
+
+---
+
+## 3. `tests.html` 第 15 項測試紅字：`APP_VERSION must be v0.5 — Expected "v0.5", got "v0.6"`（v0.6 實測 → v0.7 已修復）
+- **現象**：升級至 `v0.6` 後開 `tests.html`（就算開無痕視窗），第 15 項測試依然顯示紅字。
+- **真正成因**：打包 `v0.6` 時忘記同步更新 `tests.js` 第 15 條嘅預期字串（仍寫死 `'v0.5'`），但 `core.js` 已升為 `'v0.6'`。
+- **修復與預防措施**：
+  - 於 `v0.7` 修正 `tests.js` 第 15 條為 `'v0.7'`，並於打包自動化驗證加入**強制比對 `core.js`、`index.html`、`sw.js`、`tests.html`、`tests.js` 五個檔案版本號完全一致**嘅檢查，杜絕同類遺漏。
+
+---
+
+## 4. Service Worker 舊快取導致新舊檔案混載（v0.5 → v0.6 已修復）
+- **現象**：更新 GitHub Pages 後即刻開網頁，有機會出現 `tests.js` 係新版但 `core.js` 仲讀緊舊快取（顯示 `Expected "v0.5", got undefined`）。
+- **修復方法**：由 `v0.6` 起將 `sw.js` 改為 **Network-First（有網優先下載最新檔案，斷網先回退離線快取）**，並於每次改版遞增 `CACHE_NAME`（目前 `baby-tracker-shell-v0.7`）。

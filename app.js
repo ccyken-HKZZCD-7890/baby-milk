@@ -323,6 +323,35 @@
       error: document.getElementById('photo-viewer-error')
     };
 
+    async function loadPhotoDataUrl(photoId) {
+      if (!photoId) return { ok: false, dataUrl: '', error: '缺少相片編號' };
+      if (photoEngine) {
+        const cached = await photoEngine.getEntry(photoId);
+        if (cached && cached.dataUrl) {
+          return { ok: true, dataUrl: cached.dataUrl, fromCache: true, error: '' };
+        }
+      }
+
+      const cfg = syncEngine.getConfig();
+      if (!syncEngine.isConfigured(cfg)) {
+        return { ok: false, dataUrl: '', error: '此相片未快取於本機，且尚未連線 Google Sheets 同步。' };
+      }
+
+      const resp = await fetch(cfg.url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ secret: cfg.secret, action: 'getPhoto', photoId: photoId }),
+        redirect: 'follow'
+      });
+      const json = await resp.json();
+      if (!json || !json.ok || !json.dataUrl) {
+        return { ok: false, dataUrl: '', error: (json && json.error) || '無法從 Google Drive 載入相片' };
+      }
+
+      if (photoEngine) await photoEngine.cacheRemoteImage(photoId, json.dataUrl, json.fileId || '');
+      return { ok: true, dataUrl: json.dataUrl, fromCache: false, error: '' };
+    }
+
     async function openPhotoViewer(rec) {
       if (!rec || !rec.photoId || !photoDom.modal) return;
       photoDom.meta.textContent = Core.toLocalDateKey(rec.timestamp) + ' ' + Core.formatTimeHM(rec.timestamp) + ' · ' + Core.formatRecordShortSummary(rec);
@@ -334,37 +363,14 @@
       openModal(photoDom.modal, photoDom.btnDone);
 
       try {
-        if (photoEngine) {
-          const cached = await photoEngine.getEntry(rec.photoId);
-          if (cached && cached.dataUrl) {
-            photoDom.img.src = cached.dataUrl;
-            photoDom.img.hidden = false;
-            photoDom.loading.hidden = true;
-            return;
-          }
-        }
-
-        const cfg = syncEngine.getConfig();
-        if (!syncEngine.isConfigured(cfg)) {
+        const res = await loadPhotoDataUrl(rec.photoId);
+        if (!res.ok) {
           photoDom.loading.hidden = true;
-          photoDom.error.textContent = '此相片未快取於本機，且尚未連線 Google Sheets 同步。';
+          photoDom.error.textContent = res.error;
           photoDom.error.hidden = false;
           return;
         }
-
-        const resp = await fetch(cfg.url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ secret: cfg.secret, action: 'getPhoto', photoId: rec.photoId }),
-          redirect: 'follow'
-        });
-        const json = await resp.json();
-        if (!json || !json.ok || !json.dataUrl) {
-          throw new Error((json && json.error) || '無法從 Google Drive 載入相片');
-        }
-
-        if (photoEngine) await photoEngine.cacheRemoteImage(rec.photoId, json.dataUrl, json.fileId || '');
-        photoDom.img.src = json.dataUrl;
+        photoDom.img.src = res.dataUrl;
         photoDom.img.hidden = false;
         photoDom.loading.hidden = true;
       } catch (err) {
@@ -380,6 +386,7 @@
     const ctx = {
       Core: Core,
       photoEngine: photoEngine,
+      loadPhotoDataUrl: loadPhotoDataUrl,
       openPhotoViewer: openPhotoViewer,
       getRecords: function () { return records; },
       getTimers: function () { return timers; },
@@ -492,7 +499,7 @@
           ? Core.toLocalDateKey(cfg.lastSyncAt) + ' ' + Core.formatTimeHM(cfg.lastSyncAt)
           : '尚未成功同步';
         const errTxt = syncEngine.getLastError() ? '｜⚠ 錯誤：' + syncEngine.getLastError() : '';
-        dom.syncStatusBox.textContent = '已連線 Google Sheets 5 人同步｜上次同步：' + lastTxt + errTxt;
+        dom.syncStatusBox.textContent = '已連線 Google Sheets 多人同步｜上次同步：' + lastTxt + errTxt;
       }
     }
 
@@ -554,7 +561,7 @@
         showToast('請先填妥並儲存 Google 同步網址及密碼');
         return;
       }
-      copyText(code, '已複製家庭邀請碼！直接貼去家庭 WhatsApp 群組畀其餘 4 位家人連線');
+      copyText(code, '已複製家庭邀請碼！直接貼去家庭 WhatsApp 群組畀其他家人連線');
     });
 
     dom.btnApplyInvite.addEventListener('click', async function () {
