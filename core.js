@@ -4,6 +4,7 @@
 (function (global) {
   'use strict';
 
+  const APP_VERSION = 'v0.5';
   const DATA_VERSION = 2;
   const STORAGE_KEY = 'baby-tracker.records.v2';
   const BACKUP_KEY = 'baby-tracker.backup.v2';
@@ -1627,6 +1628,7 @@
   }
 
   const BabyCore = {
+    APP_VERSION: APP_VERSION,
     DATA_VERSION: DATA_VERSION,
     STORAGE_KEY: STORAGE_KEY,
     BACKUP_KEY: BACKUP_KEY,

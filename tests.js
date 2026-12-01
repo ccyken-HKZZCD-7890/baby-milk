@@ -297,6 +297,13 @@
     assert(shared.colIndex !== diaper.colIndex, 'Overlapping items sit side-by-side');
   });
 
+
+  /* 15. Semantic versioning (v0.5) & storage schema key preservation */
+  test('15. App version is v0.5 while preserving storage key baby-tracker.records.v2 so existing data stays intact', function () {
+    assertEqual(Core.APP_VERSION, 'v0.5', 'APP_VERSION must be v0.5');
+    assertEqual(Core.STORAGE_KEY, 'baby-tracker.records.v2', 'STORAGE_KEY must stay backward-compatible');
+  });
+
   function runAll() {
     let passed = 0, failed = 0;
     const results = [];

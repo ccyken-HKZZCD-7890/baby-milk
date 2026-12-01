@@ -27,6 +27,7 @@
 
     const dom = {
       srAnnouncer: document.getElementById('sr-announcer'),
+      versionBadge: document.getElementById('app-version-badge'),
       storageWarning: document.getElementById('storage-warning'),
       metaThemeColor: document.getElementById('meta-theme-color'),
 
@@ -674,6 +675,10 @@
     window.addEventListener('focus', onResume);
 
     /* --- Boot Sequence --- */
+    if (dom.versionBadge && Core.APP_VERSION) {
+      dom.versionBadge.textContent = Core.APP_VERSION;
+      dom.versionBadge.setAttribute('aria-label', '目前版本 ' + Core.APP_VERSION);
+    }
     initTheme();
 
     const loaded = storage.loadRecords();
