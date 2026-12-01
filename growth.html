@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>BB成長檔案 — 疫苗・里程碑・加固</title>
+  <meta name="theme-color" content="#fff7f0" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#161210" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" id="meta-theme-color" content="#fff7f0">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div id="sr-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
+  <div class="app-shell growth-shell">
+    <header class="app-header">
+      <div class="brand">
+        <a href="./index.html" class="growth-back-link" aria-label="返回日常快記主頁">← 快記</a>
+        <h1 class="brand-title">🌱 成長檔案</h1>
+        <span class="version-badge" aria-label="目前版本 v0.9">v0.9</span>
+      </div>
+      <div class="header-actions">
+        <button id="btn-growth-sync" type="button" class="icon-btn" aria-label="同步成長檔案到 Google Sheets">
+          <span id="growth-sync-dot" class="sync-dot" data-state="offline" aria-hidden="true">●</span>
+          <span id="growth-sync-label" class="btn-label">本機 IDB</span>
+        </button>
+        <button id="btn-growth-export" type="button" class="icon-btn" aria-label="匯出成長檔案 JSON 備份">
+          <span aria-hidden="true">💾</span>
+          <span class="btn-label">備份</span>
+        </button>
+      </div>
+    </header>
+
+    <div id="vax-48h-alert" class="growth-alert-48h" role="status" hidden></div>
+
+    <nav class="growth-tabs" role="tablist" aria-label="成長檔案分類">
+      <button id="gtab-vaccine" type="button" class="growth-tab-btn" role="tab" aria-selected="true" aria-controls="gpanel-vaccine">💉 疫苗接種</button>
+      <button id="gtab-milestone" type="button" class="growth-tab-btn" role="tab" aria-selected="false" aria-controls="gpanel-milestone">🌟 發展里程碑</button>
+      <button id="gtab-solid" type="button" class="growth-tab-btn" role="tab" aria-selected="false" aria-controls="gpanel-solid">🥣 加固試食</button>
+    </nav>
+
+    <main class="main-content">
+      <!-- 1. 疫苗接種 -->
+      <section id="gpanel-vaccine" class="tab-panel" role="tabpanel" aria-labelledby="gtab-vaccine">
+        <div class="card-block">
+          <div class="amount-header">
+            <strong class="field-label">香港兒童免疫接種計劃（獨立 IndexedDB）</strong>
+            <button id="btn-add-custom-vax" type="button" class="btn-mini btn-accent">+ 自訂針劑</button>
+          </div>
+          <p id="vax-progress-text" class="helper-text">載入中…</p>
+        </div>
+        <div id="vaccine-list" class="growth-section-list"></div>
+      </section>
+
+      <!-- 2. 發展里程碑 -->
+      <section id="gpanel-milestone" class="tab-panel" role="tabpanel" aria-labelledby="gtab-milestone" hidden>
+        <div class="card-block">
+          <div class="amount-header">
+            <strong class="field-label">衞生署 0–3 歲兒童發展監察清單</strong>
+            <button id="btn-add-custom-ms" type="button" class="btn-mini btn-accent">+ 自訂技能</button>
+          </div>
+          <p id="ms-progress-text" class="helper-text">載入中…</p>
+        </div>
+        <div id="milestone-list" class="growth-section-list"></div>
+      </section>
+
+      <!-- 3. 加固試食 -->
+      <section id="gpanel-solid" class="tab-panel" role="tabpanel" aria-labelledby="gtab-solid" hidden>
+        <form id="solid-form" class="card-block" novalidate>
+          <div class="amount-header">
+            <strong class="field-label">新增加固試食／食物敏感測試</strong>
+            <span class="field-hint">建議新食物連試 2–3 日觀察敏感</span>
+          </div>
+          <div id="solid-preset-chips" class="preset-chips" role="group" aria-label="香港常見加固食材"></div>
+          <div class="modal-grid-2">
+            <div class="form-field">
+              <label for="input-solid-name">食物名稱</label>
+              <input id="input-solid-name" type="text" maxlength="40" autocomplete="off" placeholder="例：南瓜蓉 / 蛋黃">
+            </div>
+            <div class="form-field">
+              <label for="input-solid-date">試食日期</label>
+              <input id="input-solid-date" type="date">
+            </div>
+          </div>
+          <div class="modal-grid-2">
+            <div class="form-field">
+              <label for="select-solid-cat">食材分類</label>
+              <select id="select-solid-cat">
+                <option value="grain">穀物／澱粉</option>
+                <option value="veg">蔬菜</option>
+                <option value="fruit">水果</option>
+                <option value="protein">肉魚蛋豆</option>
+                <option value="allergen">高敏測試</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="select-solid-day">試食日數</label>
+              <select id="select-solid-day">
+                <option value="1">第 1 日</option>
+                <option value="2">第 2 日</option>
+                <option value="3">第 3 日</option>
+                <option value="4">第 4 日+</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-field">
+            <label for="select-solid-reaction">BB 反應／敏感觀察</label>
+            <select id="select-solid-reaction">
+              <option value="safe">✅ 正常／安全</option>
+              <option value="love">😍 好鍾意食</option>
+              <option value="meh">😐 唔太鍾意</option>
+              <option value="allergy">🚨 疑似敏感／出疹／肚瀉</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="input-solid-note">備註（選填）</label>
+            <input id="input-solid-note" type="text" maxlength="200" autocomplete="off" placeholder="例：食咗 2 茶匙、嘴邊冇紅疹…">
+          </div>
+          <p id="solid-error" class="field-error" role="alert" hidden></p>
+          <button type="submit" class="btn-primary-save btn-theme-sleep-stop">✅ 儲存試食記錄</button>
+        </form>
+
+        <div class="solid-filter-row" role="group" aria-label="篩選試食結果">
+          <button type="button" class="solid-filter-pill" data-filter="all" aria-pressed="true">全部食材</button>
+          <button type="button" class="solid-filter-pill" data-filter="safe" aria-pressed="false">✅ 安全通過</button>
+          <button type="button" class="solid-filter-pill" data-filter="allergy" aria-pressed="false">🚨 致敏留意</button>
+        </div>
+
+        <div id="solid-list" class="growth-section-list"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 編輯疫苗／里程碑／自訂項目彈窗 -->
+  <div id="modal-growth-edit" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-gedit-title" hidden>
+    <div class="modal-card modal-compact">
+      <div class="modal-header">
+        <h2 id="modal-gedit-title">編輯項目</h2>
+        <button id="btn-close-gedit" type="button" class="btn-close-modal" aria-label="關閉編輯視窗">✕</button>
+      </div>
+      <form id="gedit-form" class="modal-body" novalidate>
+        <input id="gedit-id" type="hidden">
+        <input id="gedit-kind" type="hidden">
+        <div class="form-field">
+          <label for="gedit-title">名稱</label>
+          <input id="gedit-title" type="text" maxlength="80" required>
+        </div>
+        <div class="modal-grid-2">
+          <div class="form-field">
+            <label for="gedit-stage">月齡階段</label>
+            <input id="gedit-stage" type="text" maxlength="24" placeholder="例：2 個月 / 6 個月">
+          </div>
+          <div class="form-field">
+            <label for="gedit-date">完成／接種日期</label>
+            <input id="gedit-date" type="date">
+          </div>
+        </div>
+        <div id="gedit-vax-extra" class="sub-block-stack" hidden>
+          <div class="form-field">
+            <label for="gedit-clinic">接種地點（選填）</label>
+            <input id="gedit-clinic" type="text" maxlength="40" placeholder="例：母嬰健康院 / 兒科診所">
+          </div>
+          <div class="form-field">
+            <label for="gedit-reaction">針後 48 小時反應（選填）</label>
+            <input id="gedit-reaction" type="text" maxlength="120" placeholder="例：針口微紅、低燒 37.6°C、精神好">
+          </div>
+        </div>
+        <div class="form-field">
+          <label for="gedit-note">備註（選填）</label>
+          <input id="gedit-note" type="text" maxlength="200" placeholder="補充記錄">
+        </div>
+        <p id="gedit-error" class="field-error" role="alert" hidden></p>
+        <div class="modal-footer">
+          <button id="btn-gedit-cancel" type="button" class="btn-secondary">取消</button>
+          <button id="btn-gedit-save" type="submit" class="btn-primary">儲存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden>
+    <span id="toast-msg"></span>
+  </div>
+
+  <script src="./growth-db.js" defer></script>
+  <script src="./growth-app.js" defer></script>
+</body>
+</html>

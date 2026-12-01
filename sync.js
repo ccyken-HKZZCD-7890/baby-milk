@@ -1,5 +1,5 @@
 /* ==========================================================================
-   BB成長記錄表 — sync.js（獨立 Google Sheets 免費 5 人同步模組）
+   BB成長記錄表 — sync.js（獨立 Google Sheets 多人免費同步模組）
    離線優先：先存本機，有網自動補傳；支援跨手機計時交接與軟刪除同步
    ========================================================================== */
 (function (global) {
@@ -120,7 +120,8 @@
           clientTime: Date.now(),
           records: snapshot.records,
           timers: snapshot.timers,
-          customTypes: snapshot.customTypes
+          customTypes: snapshot.customTypes,
+          handover: snapshot.handover || Core.createEmptyHandover(0)
         };
 
         // Use text/plain to prevent CORS preflight rejection on Google Apps Script Web Apps
@@ -141,9 +142,19 @@
         }
 
         const latestLocal = getState();
-        const mergedRecs = Core.mergeRecordsById(latestLocal.records, data.records || []);
+        let baseLocalRecords = latestLocal.records;
+        let forceUpdateBackup = false;
+        const remotePurge = data && data.purgeMeta ? data.purgeMeta : null;
+        if (remotePurge && Number(remotePurge.purgedAt) > (Number(cfg.lastPurgedAt) || 0)) {
+          baseLocalRecords = Core.applyRemotePurgeMeta(baseLocalRecords, remotePurge);
+          cfg.lastPurgedAt = Number(remotePurge.purgedAt);
+          forceUpdateBackup = true;
+        }
+
+        const mergedRecs = Core.mergeRecordsById(baseLocalRecords, data.records || []);
         const mergedTimers = Core.mergeTimers(latestLocal.timers, data.timers || {});
         const mergedCustom = Core.mergeCustomTypes(latestLocal.customTypes, data.customTypes || []);
+        const mergedHandover = Core.mergeHandover(latestLocal.handover, data.handover || {});
 
         cfg.lastSyncAt = Date.now();
         cfg.dirty = false;
@@ -155,6 +166,8 @@
             records: mergedRecs.records,
             timers: { feed: mergedTimers.feed, sleep: mergedTimers.sleep },
             customTypes: mergedCustom,
+            handover: mergedHandover,
+            forceUpdateBackup: forceUpdateBackup,
             added: mergedRecs.added,
             updated: mergedRecs.updated,
             conflictWarning: conflictWarning,
@@ -217,6 +230,45 @@
         storage.saveSyncConfig({ url: '', secret: '', deviceName: '', lastSyncAt: 0, dirty: false });
         lastError = '';
         refreshBadge();
+      },
+      archivePurgeRemote: async function (cutoffMs) {
+        const cfg = storage.loadSyncConfig();
+        if (!isConfigured(cfg)) {
+          return { ok: false, reason: 'not_configured', error: '單機模式（已清理本機）' };
+        }
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+          return { ok: false, reason: 'offline', error: '目前離線，未能同步清理 Google Sheets' };
+        }
+        try {
+          const resp = await fetch(cfg.url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({
+              secret: cfg.secret,
+              action: 'archivePurge',
+              cutoffMs: Number(cutoffMs) || 0,
+              deviceName: cfg.deviceName || '未命名裝置'
+            }),
+            redirect: 'follow'
+          });
+          if (!resp.ok) throw new Error('HTTP ' + resp.status);
+          const data = await resp.json();
+          if (!data || !data.ok) throw new Error((data && data.error) || '雲端清理回應異常');
+          if (data.purgeMeta && data.purgeMeta.purgedAt) {
+            cfg.lastPurgedAt = Number(data.purgeMeta.purgedAt);
+            cfg.lastSyncAt = Date.now();
+            cfg.dirty = false;
+            storage.saveSyncConfig(cfg);
+          }
+          return {
+            ok: true,
+            records: Array.isArray(data.records) ? data.records : null,
+            removedOldCount: Number(data.removedOldCount) || 0,
+            removedDeletedCount: Number(data.removedDeletedCount) || 0
+          };
+        } catch (err) {
+          return { ok: false, reason: 'network', error: err && err.message ? err.message : '雲端清理失敗' };
+        }
       },
       markDirtyAndSchedule: markDirtyAndSchedule,
       syncNow: syncNow,

@@ -17,9 +17,11 @@
     let records = [];
     let timers = Core.createDefaultTimers();
     let customTypes = [];
+    let handover = Core.createEmptyHandover(0);
     let selectedDateKey = Core.toLocalDateKey(Date.now());
     let activeTab = 'record';
     let shareRange = 'today';
+    let archiveDays = 365;
 
     let tickerId = null;
     let sinceTimerId = null;
@@ -32,7 +34,24 @@
       srAnnouncer: document.getElementById('sr-announcer'),
       versionBadge: document.getElementById('app-version-badge'),
       storageWarning: document.getElementById('storage-warning'),
+      capacityWarning: document.getElementById('capacity-warning'),
+      capacityWarningText: document.getElementById('capacity-warning-text'),
+      btnCapacityArchive: document.getElementById('btn-capacity-archive'),
       metaThemeColor: document.getElementById('meta-theme-color'),
+
+      // Handover Note Bar & Modal
+      handoverBar: document.getElementById('handover-bar'),
+      btnHandoverDone: document.getElementById('btn-handover-done'),
+      btnOpenHandover: document.getElementById('btn-open-handover'),
+      btnEditHandover: document.getElementById('btn-edit-handover'),
+      handoverText: document.getElementById('handover-text'),
+      handoverMeta: document.getElementById('handover-meta'),
+      modalHandover: document.getElementById('modal-handover'),
+      btnCloseHandover: document.getElementById('btn-close-handover'),
+      handoverForm: document.getElementById('handover-form'),
+      inputHandoverText: document.getElementById('input-handover-text'),
+      btnClearHandover: document.getElementById('btn-clear-handover'),
+      handoverPresetBtns: Array.from(document.querySelectorAll('.handover-preset-btn')),
 
       btnOpenSync: document.getElementById('btn-open-sync'),
       syncDot: document.getElementById('sync-dot'),
@@ -96,6 +115,9 @@
       btnImportOfflineSync: document.getElementById('btn-import-offline-sync'),
       autoBackupInfo: document.getElementById('auto-backup-info'),
       btnRestoreBackup: document.getElementById('btn-restore-backup'),
+      storageUsageInfo: document.getElementById('storage-usage-info'),
+      archiveCutoffPills: Array.from(document.querySelectorAll('.archive-cutoff-pill')),
+      btnArchivePurge: document.getElementById('btn-archive-purge'),
 
       // Confirm Modal & Toast
       modalConfirm: document.getElementById('modal-confirm'),
@@ -254,15 +276,17 @@
       storage: storage,
       photoEngine: photoEngine,
       getState: function () {
-        return { records: records, timers: timers, customTypes: customTypes };
+        return { records: records, timers: timers, customTypes: customTypes, handover: handover };
       },
       onMerged: function (res) {
         records = res.records;
         timers = res.timers;
         customTypes = res.customTypes;
-        storage.saveRecords(records);
+        if (res.handover) handover = Core.normalizeHandover(res.handover);
+        storage.saveRecords(records, { forceUpdateBackup: Boolean(res.forceUpdateBackup) });
         storage.saveTimers(timers);
         storage.saveCustomTypes(customTypes);
+        storage.saveHandover(handover);
         refreshAllViews();
         if (res.conflictWarning) {
           showToast('⚠ ' + res.conflictWarning);
@@ -509,8 +533,106 @@
       }
     }
 
+    function renderHandoverBar() {
+      const hasText = Boolean(handover && handover.text);
+      dom.handoverBar.classList.toggle('is-empty', !hasText);
+      dom.handoverBar.classList.toggle('is-done', hasText && handover.done);
+      dom.btnHandoverDone.hidden = !hasText;
+      if (hasText) {
+        dom.btnHandoverDone.textContent = handover.done ? '✓' : '○';
+        dom.btnHandoverDone.setAttribute('aria-pressed', String(Boolean(handover.done)));
+        dom.handoverText.textContent = '📌 交更交帶：' + handover.text;
+        const metaParts = [];
+        if (handover.author) metaParts.push(handover.author);
+        if (handover.updatedAt) {
+          metaParts.push(Core.toLocalDateKey(handover.updatedAt).slice(5) + ' ' + Core.formatTimeHM(handover.updatedAt));
+        }
+        dom.handoverMeta.textContent = metaParts.join(' · ');
+        dom.handoverMeta.hidden = metaParts.length === 0;
+      } else {
+        dom.handoverText.textContent = '📌 交更便條：按此寫低今日交帶（例：已食維他命D、下餐加10ml）';
+        dom.handoverMeta.textContent = '';
+        dom.handoverMeta.hidden = true;
+      }
+    }
+
+    function renderCapacityWarning() {
+      const st = Core.computeStorageStats(records);
+      if (st.shouldWarn) {
+        dom.capacityWarningText.textContent = '⚠ ' + st.warningText;
+        dom.capacityWarning.hidden = false;
+      } else {
+        dom.capacityWarningText.textContent = '';
+        dom.capacityWarning.hidden = true;
+      }
+    }
+
+    function saveHandoverState(nextHandover) {
+      handover = Core.normalizeHandover(nextHandover);
+      storage.saveHandover(handover);
+      syncEngine.markDirtyAndSchedule();
+      renderHandoverBar();
+    }
+
+    function openHandoverModal() {
+      dom.inputHandoverText.value = handover.text || '';
+      openModal(dom.modalHandover, dom.inputHandoverText);
+    }
+
+    dom.btnOpenHandover.addEventListener('click', openHandoverModal);
+    dom.btnEditHandover.addEventListener('click', openHandoverModal);
+    dom.btnCloseHandover.addEventListener('click', function () { closeModal(dom.modalHandover); });
+
+    dom.btnHandoverDone.addEventListener('click', function () {
+      if (!handover.text) return;
+      saveHandoverState(Object.assign({}, handover, {
+        done: !handover.done,
+        updatedAt: Date.now()
+      }));
+      showToast(handover.done ? '已標記交更交帶為完成' : '已取消完成標記');
+    });
+
+    dom.handoverPresetBtns.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        const tag = btn.dataset.preset || '';
+        if (!tag) return;
+        const cur = dom.inputHandoverText.value.trim();
+        const parts = cur ? cur.split(/[、,，\r\n]+/).map(function (s) { return s.trim(); }).filter(Boolean) : [];
+        if (parts.indexOf(tag) === -1) parts.push(tag);
+        dom.inputHandoverText.value = parts.join('、').slice(0, Core.MAX_NOTE_LEN);
+      });
+    });
+
+    dom.btnClearHandover.addEventListener('click', function () {
+      saveHandoverState({ text: '', author: '', done: false, updatedAt: Date.now() });
+      closeModal(dom.modalHandover);
+      showToast('已清空交更便條');
+    });
+
+    dom.handoverForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      const txt = Core.sanitizeNote(dom.inputHandoverText.value);
+      const cfg = syncEngine.getConfig();
+      saveHandoverState({
+        text: txt,
+        author: cfg.deviceName || '',
+        done: false,
+        updatedAt: Date.now()
+      });
+      closeModal(dom.modalHandover);
+      showToast(txt ? '已更新交更便條（並同步畀其他家人）' : '已清空交更便條');
+    });
+
+    dom.btnCapacityArchive.addEventListener('click', function () {
+      dom.sharePngWrap.hidden = true;
+      refreshShareModal();
+      openModal(dom.modalShare, dom.btnArchivePurge);
+    });
+
     function refreshAllViews() {
       renderDashboardStats();
+      renderHandoverBar();
+      renderCapacityWarning();
       if (pages.record) pages.record.render();
       if (activeTab === 'timeline' && pages.timeline) pages.timeline.render();
       if (activeTab === 'history' && pages.history) pages.history.render();
@@ -640,7 +762,84 @@
         dom.autoBackupInfo.textContent = '自動備份：尚未建立';
         dom.btnRestoreBackup.disabled = true;
       }
+
+      const st = Core.computeStorageStats(records);
+      const cutoffMs = Date.now() - archiveDays * 86400000;
+      const previewPrune = Core.pruneRecordsForArchive(records, cutoffMs);
+      dom.storageUsageInfo.textContent =
+        '目前手機儲存：' + st.activeCount + ' 筆有效、' + st.softDeletedCount + ' 筆已刪除殘留（共約 ' + st.approxKb + ' KB / ' + st.usagePct + '%）';
+
+      dom.archiveCutoffPills.forEach(function (btn) {
+        btn.setAttribute('aria-pressed', String(Number(btn.dataset.days) === archiveDays));
+      });
+      const rangeWord = archiveDays === 180 ? '半年前' : '一年前';
+      dom.btnArchivePurge.textContent =
+        '📦 一鍵封存' + rangeWord + '資料（將清 ' + previewPrune.removedOldCount + ' 舊＋' + previewPrune.removedDeletedCount + ' 已刪）';
     }
+
+    dom.archiveCutoffPills.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        archiveDays = Number(btn.dataset.days) === 180 ? 180 : 365;
+        refreshShareModal();
+      });
+    });
+
+    dom.btnArchivePurge.addEventListener('click', function () {
+      const now = Date.now();
+      const cutoffMs = now - archiveDays * 86400000;
+      const cutoffKey = Core.toLocalDateKey(cutoffMs);
+      const preview = Core.pruneRecordsForArchive(records, cutoffMs);
+      const rangeWord = archiveDays === 180 ? '180 日（半年）' : '365 日（1 年）';
+
+      if (preview.totalRemoved === 0) {
+        showToast('目前冇超過 ' + rangeWord + ' 嘅舊記錄，亦冇已刪除殘留需要清理');
+        return;
+      }
+
+      const desc =
+        '即將先自動下載完整 JSON 備份（請順手存入 Google Drive 留底），然後徹底清除：\n' +
+        '• ' + cutoffKey + ' 之前嘅舊記錄：' + preview.removedOldCount + ' 筆\n' +
+        '• 已刪除嘅軟刪除殘留：' + preview.removedDeletedCount + ' 筆\n' +
+        '（共釋放 ' + preview.totalRemoved + ' 筆；如有連線 Google Sheets 亦會同步清理雲端及防止其他手機舊資料回流。）';
+
+      openConfirm('確定執行一鍵封存及清理？', desc, '下載備份並清理', async function () {
+        // 1. Auto-download full JSON backup before deleting anything
+        const payload = JSON.stringify({
+          version: Core.DATA_VERSION,
+          archivedAt: now,
+          cutoffDate: cutoffKey,
+          records: records
+        }, null, 2);
+        const blob = new Blob([payload], { type: 'application/json;charset=utf-8;' });
+        downloadBlob(blob, 'bb-growth-archive-' + Core.toLocalDateKey(now) + '.json');
+
+        // 2. Prune locally & update backup key cleanly
+        const pruned = Core.pruneRecordsForArchive(records, cutoffMs);
+        const saveRes = storage.saveRecords(pruned.kept, { forceUpdateBackup: true });
+        records = saveRes.records;
+        showStorageWarning(saveRes.ok ? '' : saveRes.warning);
+
+        // 3. Synchronously purge Google Sheets Records & broadcast purgeMeta
+        let cloudMsg = '';
+        if (syncEngine.isConfigured()) {
+          const remoteRes = await syncEngine.archivePurgeRemote(cutoffMs);
+          if (remoteRes.ok) {
+            if (Array.isArray(remoteRes.records)) {
+              const mergedAfter = Core.mergeRecordsById(records, remoteRes.records);
+              const s2 = storage.saveRecords(mergedAfter.records, { forceUpdateBackup: true });
+              records = s2.records;
+            }
+            cloudMsg = '，Google Sheets 已同步清理完成';
+          } else {
+            cloudMsg = '（注意：雲端未清理：' + remoteRes.error + '）';
+          }
+        }
+
+        refreshAllViews();
+        refreshShareModal();
+        showToast('已下載備份並清除 ' + pruned.totalRemoved + ' 筆舊／已刪資料' + cloudMsg);
+      });
+    });
 
     dom.btnOpenShare.addEventListener('click', function () {
       dom.sharePngWrap.hidden = true;
@@ -791,6 +990,7 @@
     records = loaded.records;
     timers = storage.loadTimers();
     customTypes = storage.loadCustomTypes();
+    handover = storage.loadHandover();
 
     if (loaded.warning) {
       showStorageWarning(loaded.warning);

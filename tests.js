@@ -298,9 +298,9 @@
   });
 
 
-  /* 15. Semantic versioning (v0.8) & storage schema key preservation */
-  test('15. App version is v0.8 while preserving storage key baby-tracker.records.v2 so existing data stays intact', function () {
-    assertEqual(Core.APP_VERSION, 'v0.8', 'APP_VERSION must be v0.8');
+  /* 15. Semantic versioning (v0.9) & storage schema key preservation */
+  test('15. App version is v0.9 while preserving storage key baby-tracker.records.v2 so existing data stays intact', function () {
+    assertEqual(Core.APP_VERSION, 'v0.9', 'APP_VERSION must be v0.9');
     assertEqual(Core.STORAGE_KEY, 'baby-tracker.records.v2', 'STORAGE_KEY must stay backward-compatible');
   });
 
@@ -382,6 +382,69 @@
     assertEqual(dec1Photos.length, 2, 'Should include only 2 active photo diapers on 2026-12-01');
     assertEqual(dec1Photos[0].id, 'p-early', 'Earliest photo first');
     assertEqual(dec1Photos[1].id, 'p-late', 'Latest photo second');
+  });
+
+
+  /* 19. v0.9 handover note merge & storage capacity warning threshold */
+  test('19. v0.9 handover note merges by latest updatedAt & capacity stats warn at 3500+ records', function () {
+    const h1 = Core.normalizeHandover({ text: '已食維他命D', author: '媽媽', done: false, updatedAt: 1000 });
+    const h2 = Core.normalizeHandover({ text: '已食維他命D、下餐加10ml', author: '陪月', done: true, updatedAt: 2000 });
+    const merged = Core.mergeHandover(h1, h2);
+    assertEqual(merged.text, '已食維他命D、下餐加10ml');
+    assertEqual(merged.done, true);
+
+    const smallStats = Core.computeStorageStats([
+      Core.normalizeRecord({ id: 's1', category: 'feed', amountMl: 90, milkType: 'formula', timestamp: 1764570000000 })
+    ]);
+    assertEqual(smallStats.shouldWarn, false);
+    assertEqual(smallStats.activeCount, 1);
+  });
+
+  /* 20. v0.9 one-click archive purge & cross-device anti-resurrection purgeMeta */
+  test('20. v0.9 pruneRecordsForArchive removes old records + ALL soft-deleted tombstones & purgeMeta stops resurrection', function () {
+    const now = new Date(2026, 11, 1, 17, 0).getTime();
+    const cutoff365 = now - 365 * 86400000;
+    const oldTs = now - 400 * 86400000;
+    const recentTs = now - 2 * 86400000;
+
+    const recs = [
+      Core.normalizeRecord({ id: 'old-1', category: 'feed', amountMl: 90, milkType: 'formula', timestamp: oldTs, updatedAt: oldTs }),
+      Core.normalizeRecord({ id: 'del-1', category: 'diaper', diaperType: 'wet', timestamp: recentTs, updatedAt: recentTs, deletedAt: recentTs + 1000 }),
+      Core.normalizeRecord({ id: 'keep-1', category: 'feed', amountMl: 120, milkType: 'formula', timestamp: recentTs, updatedAt: recentTs })
+    ];
+
+    const pruned = Core.pruneRecordsForArchive(recs, cutoff365);
+    assertEqual(pruned.kept.length, 1, 'Only recent active record kept');
+    assertEqual(pruned.kept[0].id, 'keep-1');
+    assertEqual(pruned.removedOldCount, 1);
+    assertEqual(pruned.removedDeletedCount, 1);
+
+    // Simulate another stale phone receiving purgeMeta from server
+    const afterRemotePurge = Core.applyRemotePurgeMeta(recs, { purgedAt: now, cutoffMs: cutoff365 });
+    assertEqual(afterRemotePurge.length, 1, 'Stale phone drops purged old + deleted items cleanly');
+    assertEqual(afterRemotePurge[0].id, 'keep-1');
+  });
+
+  /* 21. v0.9 isolated Phase 2 BabyGrowthDB (IndexedDB vaccines, milestones, solids & 48h alert) */
+  test('21. v0.9 BabyGrowthDB normalizes & merges vaccines/milestones/solids and detects 48h post-vaccine observation', function () {
+    const GDB = typeof module !== 'undefined' && module.exports ? require('./growth-db.js') : global.BabyGrowthDB;
+    assert(GDB && Array.isArray(GDB.HK_VACCINE_SCHEDULE) && GDB.HK_VACCINE_SCHEDULE.length >= 14, 'HK vaccine schedule loaded');
+    assert(Array.isArray(GDB.HK_MILESTONES) && GDB.HK_MILESTONES.length >= 18, 'HK 0-3y milestones loaded');
+
+    const now = new Date(2026, 11, 1, 17, 0).getTime();
+    const vax = GDB.normalizeGrowthItem({
+      id: 'vax_dtap_1', kind: 'vaccine', title: '五合一混合疫苗 (第 1 劑)',
+      status: 'done', date: '2026-12-01', vaccinatedAt: now - 6 * 3600000, updatedAt: now
+    });
+    const recent = GDB.getRecentVaccinesWithin48h([vax], now);
+    assertEqual(recent.length, 1, 'Vaccine given 6h ago triggers 48h fever reminder');
+
+    const solid = GDB.normalizeGrowthItem({
+      id: 'sol_egg', kind: 'solid', foodName: '蛋黃', foodCategory: 'allergen', trialDay: 2, reaction: 'allergy', date: '2026-12-01'
+    });
+    assertEqual(solid.foodName, '蛋黃');
+    assertEqual(solid.reaction, 'allergy');
+    assertEqual(solid.trialDay, 2);
   });
 
   function runAll() {

@@ -4,14 +4,18 @@
 (function (global) {
   'use strict';
 
-  const APP_VERSION = 'v0.8';
+  const APP_VERSION = 'v0.9';
   const DATA_VERSION = 2;
   const STORAGE_KEY = 'baby-tracker.records.v2';
   const BACKUP_KEY = 'baby-tracker.backup.v2';
   const TIMERS_KEY = 'baby-tracker.timers.v2';
   const CUSTOM_TYPES_KEY = 'baby-tracker.custom-types.v2';
+  const HANDOVER_KEY = 'baby-tracker.handover.v2';
   const THEME_KEY = 'baby-tracker.theme.v2';
   const SYNC_CFG_KEY = 'baby-tracker.sync.v2';
+  const CAPACITY_WARN_RECORDS = 3500;
+  const CAPACITY_WARN_BYTES = 1600000;
+  const HANDOVER_PRESETS = Object.freeze(['已食維他命D', '已沖涼', '下餐試加10ml', '留意體溫', '已掃風']);
 
   // Legacy keys for automatic lossless migration from previous milk-only versions
   const LEGACY_RECORD_KEYS = [
@@ -988,6 +992,115 @@
   }
 
   /* ------------------------------------------------------------------------
+     Handover Note, Capacity Warning & Archive/Purge Engine (v0.9)
+     ------------------------------------------------------------------------ */
+  function createEmptyHandover(updatedAt) {
+    return {
+      text: '',
+      author: '',
+      done: false,
+      updatedAt: Number.isFinite(Number(updatedAt)) ? Number(updatedAt) : 0
+    };
+  }
+
+  function normalizeHandover(raw) {
+    if (!raw || typeof raw !== 'object') return createEmptyHandover(0);
+    return {
+      text: sanitizeText(raw.text || '', MAX_NOTE_LEN),
+      author: sanitizeText(raw.author || '', 24),
+      done: Boolean(raw.done),
+      updatedAt: Number.isFinite(Number(raw.updatedAt)) ? Number(raw.updatedAt) : 0
+    };
+  }
+
+  function mergeHandover(localH, remoteH) {
+    const loc = normalizeHandover(localH);
+    const rem = normalizeHandover(remoteH);
+    return rem.updatedAt > loc.updatedAt ? rem : loc;
+  }
+
+  function computeStorageStats(allRecords) {
+    const list = Array.isArray(allRecords) ? allRecords : [];
+    let activeCount = 0;
+    let softDeletedCount = 0;
+    for (let i = 0; i < list.length; i += 1) {
+      if (!list[i]) continue;
+      if (list[i].deletedAt) softDeletedCount += 1;
+      else activeCount += 1;
+    }
+    let approxBytes = 0;
+    try {
+      approxBytes = JSON.stringify(list).length * 2; // UTF-16 localStorage footprint (single copy)
+    } catch (_) {
+      approxBytes = list.length * 420;
+    }
+    // Dual copy (primary + backup) inside ~5MB Safari localStorage -> safe budget ~2.3MB per copy
+    const pctByCount = Math.round((list.length / 5000) * 100);
+    const pctByBytes = Math.round((approxBytes / 2300000) * 100);
+    const usagePct = Math.min(100, Math.max(pctByCount, pctByBytes));
+    const shouldWarn = list.length >= CAPACITY_WARN_RECORDS || approxBytes >= CAPACITY_WARN_BYTES;
+    const warningText = shouldWarn
+      ? '記錄已累積 ' + list.length + ' 筆（約佔安全空間 ' + usagePct + '%），建議到「分享 → 一鍵封存」備份並清理舊資料。'
+      : '';
+    return {
+      totalCount: list.length,
+      activeCount: activeCount,
+      softDeletedCount: softDeletedCount,
+      approxBytes: approxBytes,
+      approxKb: Math.max(1, Math.round(approxBytes / 1024)),
+      usagePct: usagePct,
+      shouldWarn: shouldWarn,
+      warningText: warningText
+    };
+  }
+
+  function pruneRecordsForArchive(allRecords, cutoffMs) {
+    const list = Array.isArray(allRecords) ? allRecords : [];
+    const cut = Number.isFinite(Number(cutoffMs)) ? Number(cutoffMs) : 0;
+    const kept = [];
+    let removedOldCount = 0;
+    let removedDeletedCount = 0;
+
+    for (let i = 0; i < list.length; i += 1) {
+      const r = list[i];
+      if (!r) continue;
+      if (r.deletedAt) {
+        removedDeletedCount += 1;
+        continue;
+      }
+      const refTs = Number(r.endTime || r.timestamp) || 0;
+      if (cut > 0 && refTs < cut) {
+        removedOldCount += 1;
+        continue;
+      }
+      kept.push(r);
+    }
+
+    return {
+      kept: sortRecordsDesc(kept),
+      removedOldCount: removedOldCount,
+      removedDeletedCount: removedDeletedCount,
+      totalRemoved: removedOldCount + removedDeletedCount
+    };
+  }
+
+  function applyRemotePurgeMeta(allRecords, purgeMeta) {
+    if (!purgeMeta || typeof purgeMeta !== 'object') return Array.isArray(allRecords) ? allRecords : [];
+    const purgedAt = Number(purgeMeta.purgedAt) || 0;
+    const cutoffMs = Number(purgeMeta.cutoffMs) || 0;
+    if (purgedAt <= 0) return Array.isArray(allRecords) ? allRecords : [];
+
+    return (Array.isArray(allRecords) ? allRecords : []).filter(function (r) {
+      if (!r) return false;
+      const upd = Number(r.updatedAt) || 0;
+      if (r.deletedAt && upd <= purgedAt) return false;
+      const refTs = Number(r.endTime || r.timestamp) || 0;
+      if (!r.deletedAt && cutoffMs > 0 && refTs < cutoffMs && upd <= purgedAt) return false;
+      return true;
+    });
+  }
+
+  /* ------------------------------------------------------------------------
      Safe Storage Engine
      ------------------------------------------------------------------------ */
   function createSafeStorage(storageImpl) {
@@ -1148,7 +1261,7 @@
         return { ok: false, errorCode: res.errorCode, warning: msg, records: clean };
       }
 
-      if (!options.skipBackup && getActiveRecords(clean).length > 0) {
+      if (!options.skipBackup && (getActiveRecords(clean).length > 0 || options.forceUpdateBackup)) {
         rawSet(BACKUP_KEY, serialized);
       }
       return { ok: true, errorCode: null, warning: '', records: clean };
@@ -1219,10 +1332,20 @@
       return rawSet(THEME_KEY, theme);
     }
 
+    function loadHandover() {
+      const res = rawGet(HANDOVER_KEY);
+      if (!res.ok || !res.value) return createEmptyHandover(0);
+      try { return normalizeHandover(JSON.parse(res.value)); } catch (_) { return createEmptyHandover(0); }
+    }
+
+    function saveHandover(h) {
+      return rawSet(HANDOVER_KEY, JSON.stringify(normalizeHandover(h)));
+    }
+
     function loadSyncConfig() {
       const res = rawGet(SYNC_CFG_KEY);
       if (!res.ok || !res.value) {
-        return { url: '', secret: '', deviceName: '', lastSyncAt: 0, dirty: false };
+        return { url: '', secret: '', deviceName: '', lastSyncAt: 0, lastPurgedAt: 0, dirty: false };
       }
       try {
         const p = JSON.parse(res.value);
@@ -1231,10 +1354,11 @@
           secret: typeof p.secret === 'string' ? p.secret : '',
           deviceName: typeof p.deviceName === 'string' ? p.deviceName.trim() : '',
           lastSyncAt: Number.isFinite(Number(p.lastSyncAt)) ? Number(p.lastSyncAt) : 0,
+          lastPurgedAt: Number.isFinite(Number(p.lastPurgedAt)) ? Number(p.lastPurgedAt) : 0,
           dirty: Boolean(p.dirty)
         };
       } catch (_) {
-        return { url: '', secret: '', deviceName: '', lastSyncAt: 0, dirty: false };
+        return { url: '', secret: '', deviceName: '', lastSyncAt: 0, lastPurgedAt: 0, dirty: false };
       }
     }
 
@@ -1244,6 +1368,7 @@
         secret: typeof cfg.secret === 'string' ? cfg.secret : '',
         deviceName: typeof cfg.deviceName === 'string' ? cfg.deviceName.trim() : '',
         lastSyncAt: Number.isFinite(Number(cfg.lastSyncAt)) ? Number(cfg.lastSyncAt) : 0,
+        lastPurgedAt: Number.isFinite(Number(cfg.lastPurgedAt)) ? Number(cfg.lastPurgedAt) : 0,
         dirty: Boolean(cfg.dirty)
       }));
     }
@@ -1257,6 +1382,8 @@
       saveTimers: saveTimers,
       loadCustomTypes: loadCustomTypes,
       saveCustomTypes: saveCustomTypes,
+      loadHandover: loadHandover,
+      saveHandover: saveHandover,
       loadTheme: loadTheme,
       saveTheme: saveTheme,
       loadSyncConfig: loadSyncConfig,
@@ -1657,8 +1784,12 @@
     BACKUP_KEY: BACKUP_KEY,
     TIMERS_KEY: TIMERS_KEY,
     CUSTOM_TYPES_KEY: CUSTOM_TYPES_KEY,
+    HANDOVER_KEY: HANDOVER_KEY,
     THEME_KEY: THEME_KEY,
     SYNC_CFG_KEY: SYNC_CFG_KEY,
+    CAPACITY_WARN_RECORDS: CAPACITY_WARN_RECORDS,
+    CAPACITY_WARN_BYTES: CAPACITY_WARN_BYTES,
+    HANDOVER_PRESETS: HANDOVER_PRESETS,
     MIN_ML: MIN_ML,
     MAX_ML: MAX_ML,
     MAX_NOTE_LEN: MAX_NOTE_LEN,
@@ -1717,6 +1848,12 @@
     mergeTimers: mergeTimers,
     normalizeCustomType: normalizeCustomType,
     mergeCustomTypes: mergeCustomTypes,
+    createEmptyHandover: createEmptyHandover,
+    normalizeHandover: normalizeHandover,
+    mergeHandover: mergeHandover,
+    computeStorageStats: computeStorageStats,
+    pruneRecordsForArchive: pruneRecordsForArchive,
+    applyRemotePurgeMeta: applyRemotePurgeMeta,
     createSafeStorage: createSafeStorage,
     filterRecords: filterRecords,
     getDiaperPhotosForDate: getDiaperPhotosForDate,

@@ -38,4 +38,4 @@
 
 ## 4. Service Worker 舊快取導致新舊檔案混載（v0.5 → v0.6 已修復）
 - **現象**：更新 GitHub Pages 後即刻開網頁，有機會出現 `tests.js` 係新版但 `core.js` 仲讀緊舊快取（顯示 `Expected "v0.5", got undefined`）。
-- **修復方法**：由 `v0.6` 起將 `sw.js` 改為 **Network-First（有網優先下載最新檔案，斷網先回退離線快取）**，並於每次改版遞增 `CACHE_NAME`（目前 `baby-tracker-shell-v0.7`）。
+- **修復方法**：由 `v0.6` 起將 `sw.js` 改為 **Network-First（有網優先下載最新檔案，斷網先回退離線快取）**，並於每次改版遞增 `CACHE_NAME`（目前 `baby-tracker-shell-v0.9`）。

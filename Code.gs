@@ -1,22 +1,25 @@
 /**
- * BB成長記錄表 — Google Sheets 免費 5 人同步後端 (Apps Script)
- * 設定方法：
- * 1. 喺 Google Drive 開一張新嘅 Google 試算表
- * 2. 頂部選單按「擴充功能」→「Apps Script」
- * 3. 清空預設內容，貼上本檔全部程式碼，並修改下面 FAMILY_SECRET 做你嘅家庭密碼
- * 4. 按右上角「部署」→「新增部署作業」→ 類型選「網頁應用程式」
- *    - 執行身分：我 (Me)
- *    - 誰可以存取：所有人 (Anyone)
- * 5. 按「部署」並授權，複製生成嘅「網頁應用程式網址」，貼入 App 右上角「☁️ 同步」即可！
+ * BB成長記錄表 — Google Sheets 多人免費同步後端 (Apps Script v0.9)
+ * 支援：
+ * 1. 日常記錄同步（Records 分頁）＋雙計時互斥＋交更便條（State 分頁）
+ * 2. 一鍵封存舊記錄及徹底清除軟刪除殘留（action: 'archivePurge'，含跨機防復活 purgeMeta）
+ * 3. 換片相片自動存取 Google Drive（BB成長記錄_換片相片 資料夾）
+ * 4. 獨立成長檔案模組同步（Growth 分頁：疫苗接種・發展里程碑・加固試食）
+ *
+ * 更新方法（已設定過同步者）：
+ * 1. 貼上本檔覆蓋程式碼.gs，記得保留你原本設定嘅 FAMILY_SECRET 家庭密碼
+ * 2. 按儲存 → 右上角「部署」→「管理部署作業」→ 鉛筆編輯 →「版本」揀「新版本」→ 拉落底按「部署」
+ * （沿用現有試算表與 Drive 權限，無須更改同步網址或重連家人手機）
  */
 
-const FAMILY_SECRET = '123456'; // ← 建議改成你哋家庭專用嘅 6–12 位密碼
+const FAMILY_SECRET = '123456'; // ← 改成你哋家庭專用嘅 6–12 位密碼（切勿將真實密碼公開放上 GitHub）
 
 const SHEET_RECORDS = 'Records';
 const SHEET_STATE = 'State';
+const SHEET_GROWTH = 'Growth';
 
 function doGet(e) {
-  return jsonOut({ ok: true, message: 'BB成長記錄表同步服務運作中 (請透過 App POST 同步)' });
+  return jsonOut({ ok: true, version: 'v0.9', message: 'BB成長記錄表同步服務運作中 (請透過 App POST 同步)' });
 }
 
 function doPost(e) {
@@ -32,16 +35,22 @@ function doPost(e) {
     if (!body || String(body.secret || '') !== String(FAMILY_SECRET)) {
       return jsonOut({ ok: false, error: '家庭同步密碼錯誤' });
     }
+
     if (body.action === 'uploadPhoto') return handleUploadPhoto_(body);
     if (body.action === 'getPhoto') return handleGetPhoto_(body);
+    if (body.action === 'archivePurge') return handleArchivePurge_(body);
+    if (body.action === 'syncGrowth') return handleSyncGrowth_(body);
+
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const recSheet = ensureRecordsSheet_(ss);
     const stateSheet = ensureStateSheet_(ss);
 
-    // 1. Read existing records from sheet
+    // 1. Read existing records & state (including purgeMeta to stop stale clients resurrecting purged rows)
     const serverMap = readRecordsMap_(recSheet);
+    const serverState = readState_(stateSheet);
+    const purgeMeta = serverState.purgeMeta || { purgedAt: 0, cutoffMs: 0 };
 
-    // 2. Merge incoming records (Last-Write-Wins by updatedAt, preserves deletedAt soft-deletes)
+    // 2. Merge incoming records (Last-Write-Wins by updatedAt; skip items already purged by archivePurge)
     const incoming = Array.isArray(body.records) ? body.records : [];
     let dirtyRecords = false;
 
@@ -49,6 +58,14 @@ function doPost(e) {
       var item = incoming[i];
       if (!item || typeof item.id !== 'string' || !item.id) continue;
       var incUpdated = Number(item.updatedAt) || 0;
+
+      // Prevent stale phones from re-uploading purged tombstones or archived old records
+      if (purgeMeta.purgedAt > 0 && incUpdated <= purgeMeta.purgedAt) {
+        if (item.deletedAt) continue;
+        var itemRefTs = Number(item.endTime || item.timestamp) || 0;
+        if (purgeMeta.cutoffMs > 0 && itemRefTs < purgeMeta.cutoffMs) continue;
+      }
+
       var existing = serverMap[item.id];
       if (!existing || incUpdated > (Number(existing.updatedAt) || 0)) {
         serverMap[item.id] = item;
@@ -60,12 +77,18 @@ function doPost(e) {
       writeRecordsMap_(recSheet, serverMap);
     }
 
-    // 3. Merge timers (cross-device handoff) & custom types
-    const serverState = readState_(stateSheet);
+    // 3. Merge timers (cross-device handoff), custom types & handover note
     const timerMergeRes = mergeTimers_(serverState.timers, body.timers);
     const mergedTimers = timerMergeRes.timers;
     const mergedCustom = mergeCustomTypes_(serverState.customTypes, body.customTypes);
-    writeState_(stateSheet, { timers: mergedTimers, customTypes: mergedCustom });
+    const mergedHandover = mergeHandover_(serverState.handover, body.handover);
+
+    writeState_(stateSheet, {
+      timers: mergedTimers,
+      customTypes: mergedCustom,
+      handover: mergedHandover,
+      purgeMeta: purgeMeta
+    });
 
     // 4. Return authoritative merged snapshot
     const allRecords = Object.keys(serverMap).map(function (k) { return serverMap[k]; });
@@ -75,6 +98,8 @@ function doPost(e) {
       records: allRecords,
       timers: mergedTimers,
       customTypes: mergedCustom,
+      handover: mergedHandover,
+      purgeMeta: purgeMeta,
       conflictWarning: timerMergeRes.conflictWarning || ''
     });
   } catch (err) {
@@ -82,6 +107,90 @@ function doPost(e) {
   } finally {
     lock.releaseLock();
   }
+}
+
+function handleArchivePurge_(body) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var recSheet = ensureRecordsSheet_(ss);
+  var stateSheet = ensureStateSheet_(ss);
+
+  var serverMap = readRecordsMap_(recSheet);
+  var serverState = readState_(stateSheet);
+  var cutoffMs = Number(body.cutoffMs) || 0;
+  var now = Date.now();
+
+  var keptMap = {};
+  var removedOld = 0;
+  var removedDeleted = 0;
+
+  Object.keys(serverMap).forEach(function (k) {
+    var rec = serverMap[k];
+    if (!rec) return;
+    if (rec.deletedAt) {
+      removedDeleted += 1;
+      return;
+    }
+    var refTs = Number(rec.endTime || rec.timestamp) || 0;
+    if (cutoffMs > 0 && refTs < cutoffMs) {
+      removedOld += 1;
+      return;
+    }
+    keptMap[k] = rec;
+  });
+
+  writeRecordsMap_(recSheet, keptMap);
+
+  var newPurgeMeta = {
+    purgedAt: now,
+    cutoffMs: cutoffMs,
+    by: String(body.deviceName || '未命名裝置').slice(0, 24)
+  };
+  writeState_(stateSheet, {
+    timers: serverState.timers || {},
+    customTypes: serverState.customTypes || [],
+    handover: serverState.handover || { text: '', author: '', done: false, updatedAt: 0 },
+    purgeMeta: newPurgeMeta
+  });
+
+  var keptList = Object.keys(keptMap).map(function (k) { return keptMap[k]; });
+  return jsonOut({
+    ok: true,
+    serverTime: now,
+    records: keptList,
+    purgeMeta: newPurgeMeta,
+    removedOldCount: removedOld,
+    removedDeletedCount: removedDeleted
+  });
+}
+
+function handleSyncGrowth_(body) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ensureGrowthSheet_(ss);
+  var serverMap = readGrowthMap_(sheet);
+  var incoming = Array.isArray(body.items) ? body.items : [];
+  var dirty = false;
+
+  for (var i = 0; i < incoming.length; i++) {
+    var item = incoming[i];
+    if (!item || typeof item.id !== 'string' || !item.id) continue;
+    var incUpd = Number(item.updatedAt) || 0;
+    var prev = serverMap[item.id];
+    if (!prev || incUpd > (Number(prev.updatedAt) || 0)) {
+      serverMap[item.id] = item;
+      dirty = true;
+    }
+  }
+
+  if (dirty) {
+    writeGrowthMap_(sheet, serverMap);
+  }
+
+  var allItems = Object.keys(serverMap).map(function (k) { return serverMap[k]; });
+  return jsonOut({
+    ok: true,
+    serverTime: Date.now(),
+    items: allItems
+  });
 }
 
 function ensureRecordsSheet_(ss) {
@@ -99,6 +208,16 @@ function ensureStateSheet_(ss) {
   if (!sheet) {
     sheet = ss.insertSheet(SHEET_STATE);
     sheet.appendRow(['key', 'json']);
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function ensureGrowthSheet_(ss) {
+  var sheet = ss.getSheetByName(SHEET_GROWTH);
+  if (!sheet) {
+    sheet = ss.insertSheet(SHEET_GROWTH);
+    sheet.appendRow(['id', 'kind', 'date', 'title', 'status', 'updatedAt', 'deletedAt', 'json']);
     sheet.setFrozenRows(1);
   }
   return sheet;
@@ -149,6 +268,46 @@ function writeRecordsMap_(sheet, map) {
   }
 }
 
+function readGrowthMap_(sheet) {
+  var map = {};
+  var lastRow = sheet.getLastRow();
+  if (lastRow < 2) return map;
+  var values = sheet.getRange(2, 1, lastRow - 1, 8).getValues();
+  for (var i = 0; i < values.length; i++) {
+    var jsonStr = values[i][7];
+    if (!jsonStr) continue;
+    try {
+      var item = JSON.parse(jsonStr);
+      if (item && item.id) map[item.id] = item;
+    } catch (_) {}
+  }
+  return map;
+}
+
+function writeGrowthMap_(sheet, map) {
+  var list = Object.keys(map).map(function (k) { return map[k]; });
+  list.sort(function (a, b) { return (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0); });
+
+  var rows = list.map(function (it) {
+    return [
+      it.id,
+      it.kind || '',
+      it.date || '',
+      it.title || it.foodName || '',
+      it.deletedAt ? '[已刪除]' : (it.status || it.reaction || ''),
+      Number(it.updatedAt) || 0,
+      it.deletedAt ? Number(it.deletedAt) : '',
+      JSON.stringify(it)
+    ];
+  });
+
+  sheet.clearContents();
+  sheet.appendRow(['id', 'kind', 'date', 'title', 'status', 'updatedAt', 'deletedAt', 'json']);
+  if (rows.length > 0) {
+    sheet.getRange(2, 1, rows.length, 8).setValues(rows);
+  }
+}
+
 function buildRowSummary_(r) {
   if (r.deletedAt) return '[已刪除]';
   if (r.category === 'feed') return (r.amountMl > 0 ? r.amountMl + 'ml' : '親餵') + (r.note ? ' ' + r.note : '');
@@ -166,7 +325,12 @@ function buildRowSummary_(r) {
 }
 
 function readState_(sheet) {
-  var result = { timers: {}, customTypes: [] };
+  var result = {
+    timers: {},
+    customTypes: [],
+    handover: { text: '', author: '', done: false, updatedAt: 0 },
+    purgeMeta: { purgedAt: 0, cutoffMs: 0 }
+  };
   var lastRow = sheet.getLastRow();
   if (lastRow < 2) return result;
   var vals = sheet.getRange(2, 1, lastRow - 1, 2).getValues();
@@ -174,6 +338,8 @@ function readState_(sheet) {
     try {
       if (vals[i][0] === 'timers' && vals[i][1]) result.timers = JSON.parse(vals[i][1]);
       if (vals[i][0] === 'customTypes' && vals[i][1]) result.customTypes = JSON.parse(vals[i][1]);
+      if (vals[i][0] === 'handover' && vals[i][1]) result.handover = JSON.parse(vals[i][1]);
+      if (vals[i][0] === 'purgeMeta' && vals[i][1]) result.purgeMeta = JSON.parse(vals[i][1]);
     } catch (_) {}
   }
   return result;
@@ -182,10 +348,18 @@ function readState_(sheet) {
 function writeState_(sheet, state) {
   sheet.clearContents();
   sheet.appendRow(['key', 'json']);
-  sheet.getRange(2, 1, 2, 2).setValues([
+  sheet.getRange(2, 1, 4, 2).setValues([
     ['timers', JSON.stringify(state.timers || {})],
-    ['customTypes', JSON.stringify(state.customTypes || [])]
+    ['customTypes', JSON.stringify(state.customTypes || [])],
+    ['handover', JSON.stringify(state.handover || { text: '', author: '', done: false, updatedAt: 0 })],
+    ['purgeMeta', JSON.stringify(state.purgeMeta || { purgedAt: 0, cutoffMs: 0 })]
   ]);
+}
+
+function mergeHandover_(serverH, clientH) {
+  var s = serverH && typeof serverH === 'object' ? serverH : { text: '', author: '', done: false, updatedAt: 0 };
+  var c = clientH && typeof clientH === 'object' ? clientH : { text: '', author: '', done: false, updatedAt: 0 };
+  return (Number(c.updatedAt) || 0) > (Number(s.updatedAt) || 0) ? c : s;
 }
 
 function mergeTimers_(serverTimers, clientTimers) {
@@ -198,7 +372,6 @@ function mergeTimers_(serverTimers, clientTimers) {
     out[k] = (Number(c.updatedAt) || 0) > (Number(s.updatedAt) || 0) ? c : s;
   }
 
-  // Enforce mutual exclusion: feed & sleep can NEVER both be running simultaneously
   var conflictWarning = '';
   if (out.feed.status === 'running' && out.sleep.status === 'running') {
     var now = Date.now();
@@ -231,6 +404,7 @@ function mergeCustomTypes_(serverList, clientList) {
 function jsonOut(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
+
 function getOrCreatePhotoFolder_() {
   var name = 'BB成長記錄_換片相片';
   var it = DriveApp.getFoldersByName(name);

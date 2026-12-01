@@ -1,8 +1,9 @@
-/* Service Worker for BB成長記錄表 (改良隔離架構 v0.8 — Network-First App Shell) */
-const CACHE_NAME = 'baby-tracker-shell-v0.8';
+/* Service Worker for BB成長記錄表 (改良隔離架構 v0.9 — Network-First App Shell) */
+const CACHE_NAME = 'baby-tracker-shell-v0.9';
 const APP_SHELL_ASSETS = [
   './',
   './index.html',
+  './growth.html',
   './styles.css',
   './core.js',
   './photo.js',
@@ -12,6 +13,8 @@ const APP_SHELL_ASSETS = [
   './page-timeline.js',
   './page-history.js',
   './page-charts.js',
+  './growth-db.js',
+  './growth-app.js',
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png',
